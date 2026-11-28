@@ -10,7 +10,7 @@ struct QRHit: Sendable {
 }
 
 enum QRScan {
-    static func read(_ urls: [URL], pages: [Int]? = nil) throws -> [QRHit] {
+    static func read(_ urls: [URL], pages: [Int]? = nil, inputs: PDFWork.Inputs = .init()) throws -> [QRHit] {
         var hits = [QRHit](), scanned = 0
         func scan(_ image: CGImage, source: URL, page: Int?) throws {
             try Task.checkCancellation()
@@ -26,7 +26,10 @@ enum QRScan {
         }
         for source in urls {
             if source.pathExtension.lowercased() == "pdf" {
-                guard let doc = CGPDFDocument(source as CFURL), !doc.isEncrypted, (1...2000).contains(doc.numberOfPages) else { throw FileProblem("Unsupported PDF.") }
+                var captured = inputs
+                let input = try captured.capture(source)
+                defer { withExtendedLifetime(input) {} }
+                let doc = try input.checkedDocument()
                 let numbers = pages ?? Array(1...doc.numberOfPages)
                 guard numbers.count <= 500-scanned else { throw FileProblem("Choose up to 500 pages per scan.") }
                 for n in numbers {

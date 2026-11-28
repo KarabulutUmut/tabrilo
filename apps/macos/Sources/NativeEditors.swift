@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 
-typealias EditorSubmit = (String, @escaping @Sendable () throws -> [URL]) -> Void
+typealias EditorSubmit = (String, URL?, @escaping @Sendable () throws -> [URL]) -> Void
 
 @MainActor
 final class EditorButton: NSButton {
@@ -77,11 +77,14 @@ enum NativeEditors {
         } else if id == "qr.read" {
             scan(urls,pages:nil,submit:submit)
         } else if id == "image.info" || id == "pdf.info" {
-            submit("Read file information") {
+            submit("Read file information", nil) {
                 let description = try urls.map { url -> String in
                     if id == "pdf.info" {
-                        let info = try PDFWork.Inspection(url)
-                        return try url.lastPathComponent+"\n"+MacExports.pdfInformation(url)+"\nSigned: \(info.signed) · Tagged/document extras: \(info.pageExtras) · Active references: \(info.interactive)"
+                        var captured = PDFWork.Inputs()
+                        let input = try captured.capture(url)
+                        defer { withExtendedLifetime(input) {} }
+                        let info = try PDFWork.Inspection(input.url)
+                        return try url.lastPathComponent+"\n"+MacExports.pdfInformation(input.url)+"\nSigned: \(info.signed) · Tagged/document extras: \(info.pageExtras) · Active references: \(info.interactive)"
                     }
                     let (src,meta,w,h) = try MacExports.source(url)
                     let orientation = meta[kCGImagePropertyOrientation] ?? 1
@@ -101,9 +104,9 @@ enum NativeEditors {
         return true
     }
 
-    static func scan(_ urls: [URL], pages: [Int]?, submit: @escaping EditorSubmit) {
-        submit("Read QR") {
-            let hits = try QRScan.read(urls,pages:pages)
+    static func scan(_ urls: [URL], pages: [Int]?, inputs: PDFWork.Inputs = .init(), submit: @escaping EditorSubmit) {
+        submit("Read QR", nil) {
+            let hits = try QRScan.read(urls,pages:pages,inputs:inputs)
             Task { @MainActor in QRResults(hits).display() }
             return []
         }

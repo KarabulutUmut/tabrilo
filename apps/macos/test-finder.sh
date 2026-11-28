@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
-[ "$#" -eq 1 ] || { echo "Pass the absolute path to the review .app" >&2; exit 2; }
+case "$#" in
+    1) TABRILO_TEST_CLIPBOARD=0 ;;
+    2) [ "$2" = --replace-test-clipboard ] || exit 2; TABRILO_TEST_CLIPBOARD=1 ;;
+    *) echo "Pass the absolute app path and optionally --replace-test-clipboard" >&2; exit 2 ;;
+esac
+export TABRILO_TEST_CLIPBOARD
 case "$1" in /*.app) ;; *) exit 2;; esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 dir="$root/artifacts/macos-finder"

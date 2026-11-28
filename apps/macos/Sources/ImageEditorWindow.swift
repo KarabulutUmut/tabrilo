@@ -3,6 +3,9 @@ import ImageIO
 import UniformTypeIdentifiers
 
 @MainActor
+private final class EditorControlsDocument: NSView { override var isFlipped: Bool { true } }
+
+@MainActor
 private final class ImageCanvas: NSView {
     var image: CGImage? { didSet { needsDisplay = true } }
     var recipe = ImageRecipe() { didSet { needsDisplay = true } }
@@ -126,6 +129,11 @@ private final class ImageCanvas: NSView {
         if recipe.crop.width <= 0 || recipe.crop.height <= 0 { recipe.crop = start.crop }
         if tool != .crop && tool != .select, let i = selected, recipe.marks.indices.contains(i),
            recipe.marks[i].rect.width+recipe.marks[i].rect.height < 0.001 { recipe = start; selected = nil }
+        if let i = selected, recipe.marks.indices.contains(i), recipe.marks[i].tool == .redact,
+           recipe.marks[i].rect.isEmpty {
+            recipe = start
+            selected = start.marks.indices.contains(i) ? i : nil
+        }
         self.start = nil; onChange?(recipe,selected)
     }
     override func keyDown(with event: NSEvent) {
@@ -158,13 +166,10 @@ final class ImageEditorWindow: ToolWindow {
         split.addArrangedSubview(canvas)
         canvas.setAccessibilityRole(.image); canvas.setAccessibilityLabel("Image editing canvas")
         controls.orientation = .vertical; controls.alignment = .leading; controls.spacing = 8
-        let container = NSView(); container.addSubview(controls); controls.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([controls.leadingAnchor.constraint(equalTo:container.leadingAnchor,constant:6),
-            controls.trailingAnchor.constraint(equalTo:container.trailingAnchor,constant:-6),
-            controls.topAnchor.constraint(equalTo:container.topAnchor,constant:6),controls.bottomAnchor.constraint(equalTo:container.bottomAnchor,constant:-6)])
+        let container = EditorControlsDocument(frame:.zero)
+        container.addSubview(controls)
         scroll.documentView = container; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; split.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalToConstant:255).isActive = true
-        container.widthAnchor.constraint(equalTo:scroll.contentView.widthAnchor).isActive = true
         flexible(split); canvas.heightAnchor.constraint(equalTo:split.heightAnchor).isActive = true
         scroll.heightAnchor.constraint(equalTo:split.heightAnchor).isActive = true
         canvas.onChange = { [weak self] new,_ in self?.commit(new); self?.syncRegion() }
@@ -213,6 +218,15 @@ final class ImageEditorWindow: ToolWindow {
         footer.addArrangedSubview(EditorButton("Redo"){ [weak self] in self?.history(redo:true) })
         footer.addArrangedSubview(EditorButton("Copy Result"){ [weak self] in self?.output(copy:true) })
         footer.addArrangedSubview(EditorButton("Save copy"){ [weak self] in self?.output(copy:false) })
+        // NSScrollView does not infer its document height from a nested stack.
+        // Give the flipped document an explicit natural size and start at its top.
+        for label in controls.arrangedSubviews.compactMap({$0 as? NSTextField}) {
+            label.preferredMaxLayoutWidth = 224
+        }
+        let h = ceil(controls.fittingSize.height)
+        container.frame = NSRect(x:0,y:0,width:238,height:h+16)
+        controls.frame = NSRect(x:6,y:8,width:226,height:h)
+        scroll.contentView.scroll(to:.zero)
         finish()
         let url = source
         let work = Task.detached { try MacExports.image(url) }
@@ -338,7 +352,7 @@ final class ImageEditorWindow: ToolWindow {
         let recipe = state, url = source, dir = destination
         let suffix = id == "image.redact" ? " redacted" : id == "image.share" ? " share copy" : " edited"
         let jpeg = id == "image.share" && outputFormat.indexOfSelectedItem == 1 && !recipe.marks.contains { $0.tool == .redact }
-        submit(copy ? "Copy processed image" : "Save processed image") { [weak self] in
+        submit(copy ? "Copy processed image" : "Save processed image", nil) { [weak self] in
             let bytes = try MacExports.encoded(recipe.render(original),type:jpeg ? .jpeg : .png)
             try Task.checkCancellation()
             if copy {

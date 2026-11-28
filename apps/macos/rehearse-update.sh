@@ -80,7 +80,19 @@ set_identity "$destination/Tabrilo.app" "$old" 0.1.99
 ditto "$source_app" "$work/new/Tabrilo.app"
 set_identity "$work/new/Tabrilo.app" "$new" 0.2.0
 testbin="$destination/Tabrilo.app/Contents/MacOS/Tabrilo"
-env PATH=/usr/bin:/bin "$testbin" --rehearsal-permissions > "$evidence/permissions-before.txt"
+permission_receipt() {
+    open -g -n --stdout "$1" "$destination/Tabrilo.app" --args --rehearsal-permissions
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if grep -Eq '^Accessibility=(true|false) InputMonitoring=(true|false)$' "$1" 2>/dev/null; then return 0; fi
+        sleep 1
+    done
+    echo "The launched test app did not emit a permission receipt." >&2
+    return 1
+}
+permission_receipt "$evidence/permissions-before.txt"
+old_hash=$(shasum -a 256 "$testbin" | cut -d' ' -f1)
+new_hash=$(shasum -a 256 "$work/new/Tabrilo.app/Contents/MacOS/Tabrilo" | cut -d' ' -f1)
+[ "$old_hash" != "$new_hash" ]
 env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/before" > "$evidence/office-before.txt"
 printf '%s\n' 'Synthetic preserved export.' > "$destination/export.txt"
 jq -n --arg path "$destination/export.txt" '{version:2,appearance:"Dark",useTray:true,keepHistory:true,checkUpdatesOnStartup:false,recent:[{operation:"convert.pdf",path:$path,created:"2026-01-01T00:00:00Z"}]}' > "$state/preferences.json"
@@ -112,7 +124,7 @@ XML
 cp "$work/feed/feed.xml" "$evidence/"
 open -n "$destination/Tabrilo.app" --args --check-update
 expected_ui=reject
-case "$scenario" in accept|cancel) expected_ui=$scenario;; stale|wrong-edition|wrong-arch|wrong-os) expected_ui=current;; esac
+case "$scenario" in accept|cancel) expected_ui=$scenario;; stale|wrong-edition|wrong-arch) expected_ui=current;; wrong-os) expected_ui=os;; esac
 if ! "$work/consent" "$id" "$new" "$expected_ui" > "$evidence/consent.txt"; then
     cat "$evidence/consent.txt"; exit 1
 fi
@@ -131,16 +143,20 @@ case "$scenario" in accept|cancel) [ "$actual" = "$new" ];; *) [ "$actual" = "$o
 [ "$(cat "$destination/Tabrilo.app/Contents/Resources/rehearsal-build")" = "$actual" ]
 [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
 jq -e --arg path "$destination/export.txt" '.appearance=="Dark" and any(.recent[]; .path==$path)' "$state/preferences.json" >/dev/null
-env PATH=/usr/bin:/bin "$testbin" --rehearsal-permissions > "$evidence/permissions-after.txt"
+actual_hash=$(shasum -a 256 "$testbin" | cut -d' ' -f1)
+if [ "$actual" = "$new" ]; then [ "$actual_hash" = "$new_hash" ]; else [ "$actual_hash" = "$old_hash" ]; fi
+permission_receipt "$evidence/permissions-after.txt"
 env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
 codesign --verify --deep --strict "$destination/Tabrilo.app"
 jq -n --arg id "$id" --arg edition "$edition" --arg scenario "$scenario" --arg build "$actual" --arg install "$destination" \
+  --arg oldSha256 "$old_hash" --arg installedSha256 "$actual_hash" --argjson servedBytes "$(stat -f%z "$work/feed/$archive")" \
   --arg source "$(plutil -extract TabriloSourceRevision raw -o - "$source_app/Contents/Info.plist")" \
-  '{id:$id,edition:$edition,scenario:$scenario,installedBuild:$build,install:$install,source:$source}' > "$evidence/result.json"
+  '{id:$id,edition:$edition,scenario:$scenario,installedBuild:$build,install:$install,source:$source,oldExecutableSHA256:$oldSha256,installedExecutableSHA256:$installedSha256,servedBytes:$servedBytes}' > "$evidence/result.json"
 # Remove only this run's verified app and retain the synthetic state/exports.
 "$work/consent" "$id" quit cleanup
 [ "$(plutil -extract CFBundleIdentifier raw -o - "$destination/Tabrilo.app/Contents/Info.plist")" = "$id" ]
 rm -rf "$destination/Tabrilo.app"
-[ -s "$state/preferences.json" ] && [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
+[ -s "$state/preferences.json" ]
+[ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
 printf '%s\n' "Isolated removal preserved state and export." > "$evidence/removal.txt"
 cat "$evidence/result.json"

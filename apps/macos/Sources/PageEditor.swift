@@ -4,14 +4,17 @@ import CoreGraphics
 @MainActor
 final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     let id: String, urls: [URL], destination: URL?, submit: EditorSubmit
+    private let discardInitial = NSButton(checkboxWithTitle:"Allow removal of the document opening destination",target:nil,action:nil)
     private let table = NSTableView(), preview = NSImageView(), controls = NSStackView()
     private let mode = NSPopUpButton(), format = NSPopUpButton(), orientation = NSPopUpButton(), fit = NSPopUpButton()
     private let value = NSTextField(string:""), author = NSTextField(string:""), dpi = NSTextField(string:"150")
     private var pages = [PageChoice](), undo = [[PageChoice]](), redo = [[PageChoice]]()
     private var loadTask: Task<Void,Never>?, loaded = false
+    private var pdfInputs: PDFWork.Inputs
     private var thumbnails = NSCache<NSString,NSImage>(), thumbnailJobs = [Int:Task<Void,Never>]()
     private let titleForID: [String:String] = ["pdf.split":"Split PDF","pdf.organize":"Organize pages","pdf.merge":"Merge PDFs","pdf.images":"Export pages","pdf.metadata":"PDF properties","image.pdf":"Images to PDF","pdf.optimize":"Compress PDF","qr.pages":"Scan PDF pages"]
-    init(id: String, urls: [URL], destination: URL?, submit: @escaping EditorSubmit) {
+    init(id: String, urls: [URL], destination: URL?, submit: @escaping EditorSubmit, pdfInputs: PDFWork.Inputs = .init()) {
+        self.pdfInputs = pdfInputs
         self.id = id; self.urls = urls; self.destination = destination; self.submit = submit
         super.init((titleForID[id] ?? "Pages")+" · "+urls[0].lastPathComponent)
         thumbnails.countLimit = 64
@@ -36,6 +39,7 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
             if id != "image.pdf" { row.addArrangedSubview(EditorButton("Rotate"){ [weak self] in self?.edit("Rotate") }) }
             controls.addArrangedSubview(row)
         }
+        if ["pdf.split","pdf.organize","pdf.merge"].contains(id) { controls.addArrangedSubview(discardInitial) }
         if id == "pdf.split" {
             mode.addItems(withTitles:["One file per page","Explicit groups"])
             add("Split",mode); value.placeholderString = "1-3,5 | 4,6"; add("Groups",value)
@@ -59,16 +63,20 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         }
         if id == "pdf.images" {
             footer.addArrangedSubview(EditorButton("Scan QR pages…") { [weak self] in
-                guard let self else { return }; PageEditor(id:"qr.pages",urls:urls,destination:destination,submit:submit).start()
+                guard let self else { return }; PageEditor(id:"qr.pages",urls:urls,destination:destination,submit:submit,pdfInputs:pdfInputs).start()
             })
             footer.addArrangedSubview(EditorButton("Compression options…") { [weak self] in
-                guard let self else { return }; PageEditor(id:"pdf.optimize",urls:urls,destination:destination,submit:submit).start()
+                guard let self else { return }; PageEditor(id:"pdf.optimize",urls:urls,destination:destination,submit:submit,pdfInputs:pdfInputs).start()
             })
         }
         footer.addArrangedSubview(EditorButton(id == "qr.pages" ? "Scan" : "Export"){ [weak self] in self?.export() })
         finish()
         load(urls,initial:true)
-        onClose = { [weak self] in self?.loadTask?.cancel(); self?.thumbnailJobs.values.forEach { $0.cancel() } }
+        onClose = { [weak self] in
+            self?.loadTask?.cancel()
+            self?.thumbnailJobs.values.forEach { $0.cancel() }
+            self?.pdfInputs = PDFWork.Inputs()
+        }
     }
     private func add(_ label: String,_ view: NSView) {
         view.setAccessibilityLabel(label); controls.addArrangedSubview(NSStackView(views:[NSTextField(labelWithString:label),view]))
@@ -77,29 +85,33 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     private func load(_ sources: [URL], initial: Bool) {
         let imageMode = id == "image.pdf", metadata = id == "pdf.metadata"
         feedback.stringValue = "Reading pages…"; loaded = false
-        let work = Task.detached { () throws -> ([PageChoice],String) in
+        let existing = pdfInputs
+        let work = Task.detached { () throws -> ([PageChoice],String,PDFWork.Inputs) in
+            var inputs = existing
             var result = [PageChoice]()
             for source in sources {
                 try Task.checkCancellation()
                 let count: Int
                 if imageMode { _ = try MacExports.source(source); count = 1 }
                 else {
-                    guard let doc = CGPDFDocument(source as CFURL), !doc.isEncrypted, (1...2000).contains(doc.numberOfPages) else { throw FileProblem("Choose an unencrypted PDF with up to 2,000 pages.") }
-                    count = doc.numberOfPages
+                    count = try inputs.capture(source).checkedDocument().numberOfPages
                 }
                 guard result.count+count <= 2000 else { throw FileProblem("Page selection exceeds 2,000.") }
                 result += (1...count).map { PageChoice(source:source,page:$0) }
             }
-            let details = metadata ? try MacExports.pdfInformation(sources[0]) : "\(result.count) pages"
-            return (result,details)
+            let details: String
+            if metadata, let input = inputs[sources[0]] { details = try MacExports.pdfInformation(input.url) }
+            else { details = "\(result.count) pages" }
+            return (result,details,inputs)
         }
         loadTask = Task { [weak self] in
             do {
-                let (choices,details) = try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                let (choices,details,inputs) = try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                 guard !Task.isCancelled, let self else { return }
                 guard pages.count + choices.count <= 2000 else { throw FileProblem("Page selection exceeds 2,000.") }
                 if !initial { record() }
                 let index = initial ? 0 : max(0,table.selectedRow+1)
+                pdfInputs = inputs
                 pages.insert(contentsOf:choices,at:index); loaded = true; reload(IndexSet(integer:index)); feedback.stringValue = details
             } catch { self?.loaded = self?.pages.isEmpty == false; self?.feedback.stringValue = error.localizedDescription }
         }
@@ -118,9 +130,9 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         let key = "\(p.source.path)@\(p.page):\(p.rotation)" as NSString
         icon.image = thumbnails.object(forKey:key)
         if icon.image == nil && thumbnailJobs.count < 12 {
-            let imageMode = id == "image.pdf"
+            let imageMode = id == "image.pdf", input = pdfInputs[p.source]
             thumbnailJobs[row] = Task { [weak self, weak icon] in
-                let job = Task.detached(priority:.utility) { try Self.bitmap(p,image:imageMode,edge:80) }
+                let job = Task.detached(priority:.utility) { try Self.bitmap(p,image:imageMode,input:input,edge:80) }
                 let bitmap = try? await withTaskCancellationHandler(operation:{try await job.value},onCancel:{job.cancel()})
                 guard !Task.isCancelled, let self else { return }
                 thumbnailJobs[row] = nil
@@ -131,9 +143,12 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         }
         return NSStackView(views:[icon,label])
     }
-    nonisolated private static func bitmap(_ p: PageChoice,image: Bool,edge: Int) throws -> CGImage {
+    nonisolated private static func bitmap(_ p: PageChoice,image: Bool,input: PDFWork.InputSnapshot?,edge: Int) throws -> CGImage {
         if image { return try MacExports.image(p.source,maxEdge:edge) }
-        guard let doc = CGPDFDocument(p.source as CFURL), let page = doc.page(at:p.page) else { throw FileProblem("Missing PDF page.") }
+        guard let input else { throw FileProblem("Missing private PDF input.") }
+        defer { withExtendedLifetime(input) {} }
+        try Task.checkCancellation()
+        guard let doc = CGPDFDocument(input.url as CFURL), let page = doc.page(at:p.page) else { throw FileProblem("Missing PDF page.") }
         let box = page.getBoxRect(.cropBox); let dpi = min(150,CGFloat(edge)*72/max(1,max(box.width,box.height)))
         let bitmap = try PDFWork.pageBitmap(page,dpi:dpi)
         if p.rotation == 0 { return bitmap }
@@ -142,7 +157,8 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) {
         previewTask?.cancel(); guard pages.indices.contains(table.selectedRow) else { preview.image = nil; return }
         let p = pages[table.selectedRow], imageMode = id == "image.pdf"
-        let work = Task.detached { try Self.bitmap(p,image:imageMode,edge:800) }
+        let input = pdfInputs[p.source]
+        let work = Task.detached { try Self.bitmap(p,image:imageMode,input:input,edge:800) }
         previewTask = Task { [weak self] in
             let bitmap = try? await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
             if let bitmap, !Task.isCancelled { self?.preview.image = NSImage(cgImage:bitmap,size:.zero) }
@@ -197,7 +213,7 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
             let picker = NSOpenPanel(); picker.canChooseDirectories = true; picker.canChooseFiles = false
             guard picker.runModal() == .OK, let chosen = picker.url else { return }; dir = chosen
         }
-        let parent = dir, operation = id
+        let parent = dir, operation = id, inputs = pdfInputs
         do {
             switch id {
             case "image.pdf":
@@ -207,10 +223,10 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
                 guard let margin = Double(value.stringValue), margin.isFinite, margin >= 0 else { throw FileProblem("Invalid margin.") }
                 options.margin = margin; options.fill = fit.indexOfSelectedItem == 1
                 let settings = options
-                submit("Images to PDF"){ [try ImagePDF.write(choices.map(\.source),destination:parent,options:settings)] }
+                submit("Images to PDF", nil){ [try ImagePDF.write(choices.map(\.source),destination:parent,options:settings)] }
             case "pdf.metadata","pdf.optimize":
                 let mode: PDFWork.Rewrite = id == "pdf.metadata" ? .metadata(title:String(value.stringValue.prefix(1024)),author:String(author.stringValue.prefix(1024))) : .compress(lossy:self.mode.indexOfSelectedItem == 1)
-                submit("Rewrite PDF"){ try PDFWork.rewrite(source,destination:parent,mode:mode).map {[$0]} ?? [] }
+                submit(id == "pdf.optimize" ? "Compress PDF" : "Rewrite PDF properties", id == "pdf.optimize" ? inputs[source]?.url ?? source : nil){ try PDFWork.rewrite(source,destination:parent,mode:mode,inputs:inputs).map {[$0]} ?? [] }
             case "pdf.images","qr.pages":
                 let numbers: [Int]
                 switch mode.indexOfSelectedItem {
@@ -220,17 +236,18 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
                 default: numbers = try Self.ranges(value.stringValue,max:choices.count).flatMap{$0}
                 }
                 guard !numbers.isEmpty else { throw FileProblem("Select a page first.") }
-                if operation == "qr.pages" { NativeEditors.scan([source],pages:numbers,submit:submit) }
+                if operation == "qr.pages" { NativeEditors.scan([source],pages:numbers,inputs:inputs,submit:submit) }
                 else {
                     let resolution = dpi.doubleValue, jpg = format.indexOfSelectedItem == 1
-                    submit("Export pages"){ [try PDFWork.exportImages(source,destination:parent,pages:numbers,dpi:resolution,jpg:jpg)] }
+                    submit("Export pages", nil){ [try PDFWork.exportImages(source,destination:parent,pages:numbers,dpi:resolution,jpg:jpg,inputs:inputs)] }
                 }
             default:
                 let groups: [[PageChoice]]
                 if id == "pdf.split" { groups = mode.indexOfSelectedItem == 0 ? choices.map {[$0]} : try Self.ranges(value.stringValue,max:choices.count).map { group in group.map {choices[$0-1]} } }
                 else { groups = [choices] }
                 let stem = source.deletingPathExtension().lastPathComponent + (id == "pdf.split" ? " split" : id == "pdf.merge" ? " merged" : " organized")
-                submit("Write PDF pages"){ [try PDFWork.assemble(groups,destination:parent,stem:stem)] }
+                let allow = discardInitial.state == .on
+                submit("Write PDF pages", nil){ [try PDFWork.assemble(groups,destination:parent,stem:stem,discardInitialView:allow,inputs:inputs)] }
             }
         } catch { feedback.stringValue = error.localizedDescription }
     }

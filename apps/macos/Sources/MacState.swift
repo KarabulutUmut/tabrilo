@@ -30,7 +30,11 @@ final class MacState {
         let directory = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.karabulutumut.tabrilo", isDirectory: true)
         file = directory.appendingPathComponent("preferences.json")
-        if let keys = defaults.stringArray(forKey: "wheelBindings"), Self.validKeys(keys) { value.modeKeys = keys }
+        if root == nil {
+            let old = Bundle.main.bundleIdentifier == "com.karabulutumut.tabrilo.core"
+                ? defaults.persistentDomain(forName: "com.karabulutumut.tabrilo")?["wheelBindings"] as? [String] : nil
+            if let keys = defaults.stringArray(forKey: "wheelBindings") ?? old, Self.validKeys(keys) { value.modeKeys = keys }
+        }
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         do {
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max

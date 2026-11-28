@@ -13,7 +13,9 @@ func runEditorCheck(_ directory: URL) -> Never {
             try makeMediaFixture(source)
             let digest = SHA256.hash(data:try Data(contentsOf:source))
             var failure: Error?, exports = [URL]()
-            let accepted = NativeEditors.present("image.redact",urls:[source],destination:directory,submit:{ _,run in
+            var submitted = 0
+            let accepted = NativeEditors.present("image.redact",urls:[source],destination:directory,submit:{ _,_,run in
+                submitted += 1
                 let task = Task.detached { try run() }
                 Task { @MainActor in
                     do { exports.append(contentsOf:try await task.value) } catch { failure = error }
@@ -47,6 +49,19 @@ func runEditorCheck(_ directory: URL) -> Never {
                 case .leftMouseDragged: canvas.mouseDragged(with:event)
                 default: canvas.mouseUp(with:event)
                 }
+            }
+            for end in [CGPoint(x: 0.4, y: 0.6), CGPoint(x: 0.6, y: 0.4)] {
+                let point = CGPoint(x: 0.4, y: 0.4)
+                try draw(point, .leftMouseDown); try draw(end, .leftMouseDragged); try draw(end, .leftMouseUp)
+                try click("Save copy"); try click("Copy Result")
+                guard submitted == 0 else { throw FileProblem("An empty mask was accepted for export.") }
+                var recipe = ImageRecipe()
+                recipe.marks = [ImageMark(tool: .redact, points: [point, end])]
+                let original = try MacExports.image(source)
+                do {
+                    _ = try recipe.render(original)
+                } catch is FileProblem { continue }
+                throw FileProblem("A zero-area mask passed the renderer.")
             }
             // The region lies fully inside the 2× viewport. Use numeric controls to
             // set exact pixel boundaries after verifying the zoomed drag and undo.

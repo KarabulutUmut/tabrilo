@@ -9,12 +9,14 @@ struct ArchiveBudget {
     var seconds: Double = 120
 }
 
-private struct ArchivePath {
+struct ArchivePath {
     struct Part {
         let spelling: [UInt8], directory: Bool
         var explicit: Bool
     }
-    var seen: [String: Part] = [:]
+    private static let reserved = Set(["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"] +
+        (1...9).flatMap { ["COM\($0)", "LPT\($0)"] })
+    private var seen: [String: Part] = [:]
     mutating func create(_ path: String, directory: Bool, in tree: StagedTree, limit: Int) throws -> (String, PinnedFile?) {
         var name = path
         if directory && (name == "." || name == "./") { return ("", nil) }
@@ -24,12 +26,10 @@ private struct ArchivePath {
         guard !name.isEmpty, name.utf8.count <= 2048, parts.count <= 64 else { throw TransferProblem("Invalid archive path.") }
         var parent = ""
         for (index, part) in parts.enumerated() {
-            let reserved = ["CON","PRN","AUX","NUL","CONIN$","CONOUT$","CLOCK$"] +
-                (1...9).flatMap { ["COM\($0)", "LPT\($0)"] }
             guard !part.isEmpty, part.utf8.count <= 255, part != ".", part != "..",
                   !part.contains("\\"), !part.contains(":"), !part.hasSuffix(" "), !part.hasSuffix("."),
                   !part.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-                  !reserved.contains(part.components(separatedBy: ".")[0].uppercased()) else {
+                  !Self.reserved.contains(part.components(separatedBy: ".")[0].uppercased()) else {
                 throw TransferProblem("The archive contains an unsafe or reserved name.")
             }
             let key = parent.isEmpty ? part : parent + "/" + part
@@ -179,7 +179,7 @@ enum MacArchive {
                 default: throw TransferProblem("Invalid archive decoder response.")
                 }
             }
-            return try tree.publish(stem: stem + " extracted")
+            return try tree.publish(stem: stem + " extracted", check: decoder.check)
         } catch {
             do { try tree.rollback() } catch let cleanup {
                 throw TransferProblem("\(error.localizedDescription) Inspect \(folder.url.appendingPathComponent(tree.name).path). \(cleanup.localizedDescription)")

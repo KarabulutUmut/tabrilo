@@ -4,7 +4,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 edition=${1:-core}
 case "$edition" in core|office) ;; *) exit 2;; esac
-[ -z "$(git status --porcelain)" ] || { echo "Commit the package inputs before making a review receipt." >&2; exit 1; }
+status=$(git status --porcelain)
+[ -z "$status" ] || { echo "Commit the package inputs before making a review receipt." >&2; exit 1; }
 revision=$(git rev-parse HEAD)
 parent="$root/artifacts/package/macos/$revision"
 mkdir -p "$parent"
@@ -27,7 +28,8 @@ codesign --verify --deep --strict "$bundle"
 testbin="$bundle/Contents/MacOS/Tabrilo"
 env PATH=/usr/bin:/bin "$testbin" --self-check "$root/tests/fixtures/navigation.pdf"
 env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$install/office-results"
-(cd "$bundle" && find . -type f -print0 | xargs -0 shasum -a 256) > "$stage/inventory.sha256"
+(cd "$bundle" && find . -type f -print0) > "$install/file-list"
+(cd "$bundle" && xargs -0 shasum -a 256 < "$install/file-list") > "$stage/inventory.sha256"
 (cd "$app" && shasum -c --status "$stage/inventory.sha256")
 # Symlinks in upstream frameworks remain links in the isolated installation.
 (cd "$bundle" && find . -type l -exec /bin/sh -c 'for f do printf "%s -> %s\n" "$f" "$(readlink "$f")"; done' sh {} +) > "$stage/symlinks.txt"
@@ -37,7 +39,10 @@ installed=$(find "$bundle" -type f -exec stat -f%z {} + | awk '{s+=$1} END {prin
 jq -n --arg source "$revision" --arg edition "$edition" --arg version "$version" --arg build "$build" \
   --arg file "$name" --arg digest "$hash" --argjson bytes "$bytes" --argjson installed "$installed" \
   '{source:$source,edition:$edition,version:$version,build:$build,platform:"macos",architecture:"arm64",minimumOS:"15.0",channel:"review",archive:$file,sha256:$digest,archiveBytes:$bytes,installedFileBytes:$installed}' > "$stage/review.json"
-[ -z "$(git status --porcelain)" ] && [ "$(git rev-parse HEAD)" = "$revision" ]
+status=$(git status --porcelain)
+[ -z "$status" ] || { echo "Package inputs changed during verification." >&2; exit 1; }
+head=$(git rev-parse HEAD)
+[ "$head" = "$revision" ] || { echo "HEAD changed during package verification." >&2; exit 1; }
 mv "$stage" "$out"
 cat "$out/review.json"
 printf '%s\n' "$out/$name"

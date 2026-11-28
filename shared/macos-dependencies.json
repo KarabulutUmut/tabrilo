@@ -24,7 +24,9 @@
       "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz",
       "sha256": "a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2",
       "license": "BSD-2-Clause and included component notices",
-      "purpose": "Archive and OOXML inspection"
+      "purpose": "Archive and OOXML inspection",
+      "localPatch": "apps/macos/libarchive-single-volume.patch",
+      "patchSha256": "1b2992f2b38657e9077e22869d0a90c78f810a28880fef55b78d13407f130f01"
     },
     "webp": {
       "version": "1.6.0",

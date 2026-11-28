@@ -17,8 +17,11 @@ enum OfficeRenderer {
     private static var renderer: URL? {
         let bundled = worker.appendingPathComponent("Contents/Helpers/LibreOffice.app")
         if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
-        guard let configuredBundlePath, configuredBundlePath.hasPrefix("/") else { return nil }
-        return URL(fileURLWithPath: configuredBundlePath, isDirectory: true)
+        guard let configuredBundlePath else { return nil }
+        let selected = URL(fileURLWithPath: configuredBundlePath, isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        guard selected.path.hasPrefix("/Applications/") else { return nil }
+        return selected
     }
     static var available: Bool {
         guard let renderer, let info = Bundle(url: renderer),
@@ -28,7 +31,7 @@ enum OfficeRenderer {
     }
     private static func verifiedEngine() throws -> URL {
         guard available, let renderer else {
-            throw FileProblem("Select the native LibreOffice 26.8.3 app in Settings or use Tabrilo Office.")
+            throw FileProblem("Select the native LibreOffice 26.8.3 app from /Applications in Settings or use Tabrilo Office.")
         }
         var code: SecStaticCode?
         var requirement: SecRequirement?
@@ -50,10 +53,14 @@ enum OfficeRenderer {
         try Task.checkCancellation()
         let engine = try verifiedEngine()
         let parent = destination ?? source.deletingLastPathComponent()
-        let stage = parent.appendingPathComponent(".tabrilo-office-\(UUID().uuidString)", isDirectory: true)
+        return try MediaWork.staged(under: parent) { stage in
+            try render(command, source: source, engine: engine, stage: stage, parent: parent)
+        }
+    }
+
+    private static func render(_ command: String, source: URL, engine: URL, stage: URL, parent: URL) throws -> [URL] {
         let manager = FileManager.default
-        try manager.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? manager.removeItem(at: stage) }
+        let ext = source.pathExtension.lowercased()
         // Pin a private bounded copy. Preflight and render exactly the bytes inspected.
         let staged = stage.appendingPathComponent("input." + ext)
         guard manager.createFile(atPath: staged.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
@@ -118,13 +125,7 @@ enum OfficeRenderer {
             }
             name = stem + " pages"; suffix = ""
         }
-        for index in 1...1000 {
-            try Task.checkCancellation()
-            let target = parent.appendingPathComponent(name + (index == 1 ? "" : " (\(index))") + suffix)
-            if renamex_np(draft.path, target.path, UInt32(RENAME_EXCL)) == 0 { return [target] }
-            if errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        }
-        throw FileProblem("No available output name.")
+        return [try MacExports.publish(draft, parent: parent, stem: name, ext: suffix)]
     }
 }
 
@@ -244,6 +245,7 @@ extension OfficeRenderer {
             guard try Data(contentsOf: local) == input else { throw FileProblem("Office fixture was modified.") }
             print("Verified offline " + ext.uppercased() + " to PDF, PNG and JPEG, distinct page 2 and source preservation.")
         }
+        try checkCancellation(source: fixtures.appendingPathComponent("layout.docx"), destination: destination)
         let external = destination.appendingPathComponent("linked.docx")
         try manager.copyItem(at: fixtures.appendingPathComponent("layout.docx"), to: external)
         let parts = destination.appendingPathComponent("synthetic-part")
@@ -274,5 +276,39 @@ extension OfficeRenderer {
         do { _ = try run("convert.pdf", source: malformed, destination: destination) }
         catch { print("Malformed Office package rejected."); return }
         throw FileProblem("Malformed Office package was accepted.")
+    }
+
+    private static func checkCancellation(source: URL, destination: URL) throws {
+        let folder = destination.appendingPathComponent("cancelled", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        func children(_ parent: pid_t) -> [pid_t] {
+            var pids = [pid_t](repeating: 0, count: 32)
+            let bytes = pids.withUnsafeMutableBytes {
+                proc_listchildpids(parent, $0.baseAddress, Int32($0.count))
+            }
+            return bytes > 0 ? pids.filter { $0 > 0 } : []
+        }
+        let cancelled = DispatchSemaphore(value: 0)
+        let task = Task.detached {
+            do { _ = try run("convert.pdf", source: source, destination: folder) }
+            catch is CancellationError { cancelled.signal() }
+            catch { return }
+        }
+        defer { task.cancel() }
+        let deadline = ProcessInfo.processInfo.systemUptime + 15
+        var workers: [pid_t] = [], engines: [pid_t] = []
+        while engines.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+            workers = children(getpid())
+            engines = workers.flatMap(children)
+            if engines.isEmpty { usleep(5000) }
+        }
+        guard !engines.isEmpty else { throw FileProblem("Could not observe the active test renderer.") }
+        task.cancel()
+        guard cancelled.wait(timeout: .now() + 8) == .success,
+              (workers + engines).allSatisfy({ kill($0, 0) == -1 && errno == ESRCH }),
+              try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty else {
+            throw FileProblem("Office cancellation left a child or an output behind.")
+        }
+        print("Cancelled a live Office engine; worker, child and private output stage were removed.")
     }
 }

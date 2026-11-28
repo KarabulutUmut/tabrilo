@@ -61,10 +61,11 @@ enum MacMove {
         guard folder || kind == S_IFREG else { throw TransferProblem("Cross-volume Move supports regular files and folders.") }
         let stage = try StagedTree(in: target)
         var transfer = CrossVolumeTransfer(origin: origin, stage: stage, volume: before.st_dev)
+        let published: PublishedItem
         do {
             try transfer.copy(parent: origin.handle, name: name, key: "", expected: before)
             try transfer.verifySource(name)
-            try stage.publishItem("item", as: name)
+            published = try stage.publishItem("item", as: name)
         } catch {
             do { try stage.rollback() } catch let cleanup {
                 throw TransferProblem("\(error.localizedDescription) Inspect \(target.url.appendingPathComponent(stage.name).path). \(cleanup.localizedDescription)")
@@ -72,7 +73,7 @@ enum MacMove {
             throw error
         }
         do {
-            try transfer.retire(name)
+            try transfer.retire(name, after: published)
             try stage.rollback()
         } catch {
             try? stage.rollback()
@@ -82,7 +83,7 @@ enum MacMove {
     }
 }
 
-private struct CrossVolumeTransfer {
+struct CrossVolumeTransfer {
     struct Saved {
         let info: stat
         let children: [String]
@@ -162,8 +163,8 @@ private struct CrossVolumeTransfer {
         guard inputHash.finalize() == writtenHash.finalize() else { throw TransferProblem("Cross-volume content verification failed.") }
     }
 
-    private func visit(_ parent: PinnedFile, name: String, key: String, removing: Bool, renamedRoot: Bool = false) throws {
-        if !removing { try Task.checkCancellation() }
+    private func visit(_ parent: PinnedFile, name: String, key: String, removing published: PublishedItem?, renamedRoot: Bool = false) throws {
+        if published == nil { try Task.checkCancellation() }
         guard let saved = source[key] else { throw TransferProblem("Unknown source entry.") }
         let info = try parent.namedInfo(name)
         let folder = info.st_mode & S_IFMT == S_IFDIR
@@ -175,31 +176,34 @@ private struct CrossVolumeTransfer {
             guard Set(try directory.names()) == Set(saved.children) else { throw TransferProblem("Source folder contents changed.") }
             for child in saved.children {
                 let childKey = key.isEmpty ? child : key + "/" + child
-                try visit(directory, name: child, key: childKey, removing: removing)
+                try visit(directory, name: child, key: childKey, removing: published)
             }
         }
-        if removing {
-            guard FileIdentity(try parent.namedInfo(name)) == FileIdentity(saved.info),
-                  unlinkat(parent.fd, name, folder ? AT_REMOVEDIR : 0) == 0 else { throw TransferProblem("A remaining source item could not be removed.") }
+        if let published {
+            try published.verifyEntry(key)
+            try parent.retire(name, identity: FileIdentity(saved.info), isDirectory: folder)
         }
     }
 
     func verifySource(_ name: String) throws {
         try origin.verify()
-        try visit(origin.handle, name: name, key: "", removing: false)
+        try visit(origin.handle, name: name, key: "", removing: nil)
         try origin.verify()
     }
 
-    func retire(_ name: String) throws {
+    func retire(_ name: String, after published: PublishedItem) throws {
+        try published.verify()
         try verifySource(name)
+        try published.verify()
         try Task.checkCancellation()
         // Take the original name out of circulation first. Recheck the identity
         // under a fresh unguessable name before deleting any verified source.
         let privateName = ".tabrilo-moving-" + UUID().uuidString
         guard renameatx_np(origin.handle.fd, name, origin.handle.fd, privateName, UInt32(RENAME_EXCL)) == 0 else { throw fileSystemError() }
         do {
-            try visit(origin.handle, name: privateName, key: "", removing: false, renamedRoot: true)
-            try visit(origin.handle, name: privateName, key: "", removing: true, renamedRoot: true)
+            try visit(origin.handle, name: privateName, key: "", removing: nil, renamedRoot: true)
+            try published.verify()
+            try visit(origin.handle, name: privateName, key: "", removing: published, renamedRoot: true)
         } catch {
             guard renameatx_np(origin.handle.fd, privateName, origin.handle.fd, name, UInt32(RENAME_EXCL)) == 0 else {
                 throw TransferProblem("Inspect remaining source items at \(origin.url.appendingPathComponent(privateName).path).")

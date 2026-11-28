@@ -19,7 +19,8 @@ $results = $items | ForEach-Object -ThrottleLimit 4 -Parallel {
     $temp = "$file.$([guid]::NewGuid().ToString('N')).partial"
     try {
         if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file).Hash -ne $_.sha256) {
-            & curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --retry 1 --max-time 480 --output $temp $uri.AbsoluteUri
+            $curlBinary = if ($IsWindows) { "curl.exe" } else { "curl" }
+            & $curlBinary --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --retry 1 --max-time 480 --output $temp $uri.AbsoluteUri
             if ($LASTEXITCODE) { throw "Download exited $LASTEXITCODE." }
             if ((Get-FileHash -LiteralPath $temp).Hash -ne $_.sha256) { throw 'Checksum differs.' }
             [IO.File]::Move($temp, $file, $true)

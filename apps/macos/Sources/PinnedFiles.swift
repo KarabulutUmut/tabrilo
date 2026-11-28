@@ -35,6 +35,26 @@ final class PinnedFile {
         return value
     }
 
+    // Darwin has descriptor-relative unlink, but no public unlink-by-inode.
+    // Claim a fresh private name first, then recheck identity. If another writer
+    // won the rename race, restore its entry without replacing anything.
+    func retire(_ name: String, identity: FileIdentity, isDirectory: Bool) throws {
+        guard FileIdentity(try namedInfo(name)) == identity else { throw TransferProblem("Refusing to remove a replaced item.") }
+        let quarantine = ".tabrilo-retire-" + UUID().uuidString
+        guard renameatx_np(fd, name, fd, quarantine, UInt32(RENAME_EXCL)) == 0 else { throw fileSystemError() }
+        do {
+            guard FileIdentity(try namedInfo(quarantine)) == identity else {
+                throw TransferProblem("An item changed while being retired.")
+            }
+            guard unlinkat(fd, quarantine, isDirectory ? AT_REMOVEDIR : 0) == 0 else { throw fileSystemError() }
+        } catch {
+            guard renameatx_np(fd, quarantine, fd, name, UInt32(RENAME_EXCL)) == 0 else {
+                throw TransferProblem("Inspect the retained item named \(quarantine).")
+            }
+            throw error
+        }
+    }
+
     func names(limit: Int = 10000) throws -> [String] {
         let fresh = openat(fd, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY)
         guard fresh >= 0 else { throw fileSystemError() }
@@ -174,18 +194,17 @@ final class StagedTree {
         entries[key]!.identity = value
     }
 
-    func publishItem(_ key: String, as name: String) throws {
+    func publishItem(_ key: String, as name: String) throws -> PublishedItem {
         try verify()
         try Task.checkCancellation()
-        guard rootChildren == [key], let item = entries[key],
-              renameatx_np(root.fd, key, destination.handle.fd, name, UInt32(RENAME_EXCL)) == 0 else { throw fileSystemError() }
+        guard rootChildren == [key], let item = entries[key] else { throw TransferProblem("Incomplete transfer.") }
+        let handle = try root.child(key, directory: item.directory)
+        let receipt = PublishedItem(parent: destination, name: name, key: key, root: handle, entries: entries)
+        guard renameatx_np(root.fd, key, destination.handle.fd, name, UInt32(RENAME_EXCL)) == 0 else { throw fileSystemError() }
         rootChildren.removeAll()
         entries.removeAll()
         creationOrder.removeAll()
-        try destination.verify()
-        guard FileIdentity(try destination.handle.namedInfo(name)) == item.identity else {
-            throw TransferProblem("The published item changed. Inspect the destination before retrying.")
-        }
+        return receipt
     }
 
     func sealFile(_ key: String, _ item: PinnedFile) throws {
@@ -196,11 +215,12 @@ final class StagedTree {
         entries[key]!.finalInfo = info
     }
 
-    func verify() throws {
+    func verify(check: () throws -> Void = { try Task.checkCancellation() }) throws {
+        try check()
         try checkRoot()
         guard Set(try root.names()) == rootChildren else { throw TransferProblem("Unexpected contents in the temporary folder.") }
         for key in creationOrder {
-            try Task.checkCancellation()
+            try check()
             let entry = entries[key]!
             let parent = try directory(entry.parent)
             let info = try parent.namedInfo(entry.name)
@@ -215,10 +235,10 @@ final class StagedTree {
         try checkRoot()
     }
 
-    func publish(stem: String) throws -> URL {
-        try verify()
+    func publish(stem: String, check: () throws -> Void = { try Task.checkCancellation() }) throws -> URL {
+        try verify(check: check)
         for index in 1...1000 {
-            try Task.checkCancellation()
+            try check()
             let leaf = stem + (index == 1 ? "" : " (\(index))")
             try checkRoot()
             if renameatx_np(destination.handle.fd, name, destination.handle.fd, leaf, UInt32(RENAME_EXCL)) == 0 {
@@ -241,10 +261,71 @@ final class StagedTree {
             guard FileIdentity(try dir.namedInfo(item.name)) == item.identity else {
                 throw TransferProblem("Temporary data changed; inspect \(destination.url.appendingPathComponent(name).path).")
             }
-            guard unlinkat(dir.fd, item.name, item.directory ? AT_REMOVEDIR : 0) == 0 else { throw fileSystemError() }
+            try dir.retire(item.name, identity: item.identity, isDirectory: item.directory)
         }
         try checkRoot()
-        guard unlinkat(destination.handle.fd, name, AT_REMOVEDIR) == 0 else { throw fileSystemError() }
+        try destination.handle.retire(name, identity: identity, isDirectory: true)
         finished = true
+    }
+}
+
+// Keep the published inode pinned and keep the complete, previously validated
+// manifest until source retirement finishes. A path string alone cannot prove
+// that a verified copy still exists at the destination.
+final class PublishedItem {
+    let parent: DirectoryPin, name: String, key: String, root: PinnedFile, entries: [String: StagedTree.Entry]
+    private var rootSnapshot: stat?
+
+    init(parent: DirectoryPin, name: String, key: String, root: PinnedFile, entries: [String: StagedTree.Entry]) {
+        self.parent = parent
+        self.name = name
+        self.key = key
+        self.root = root
+        self.entries = entries
+    }
+
+    private func validateRoot() throws {
+        try parent.verify()
+        let info = try parent.handle.namedInfo(name)
+        guard let record = entries[key], FileIdentity(info) == record.identity,
+              FileIdentity(try root.info) == record.identity else { throw TransferProblem("The published copy was replaced.") }
+        if let rootSnapshot {
+            guard sameSnapshot(rootSnapshot, info) else { throw TransferProblem("The published copy changed.") }
+        } else {
+            if let saved = record.finalInfo {
+                var compare = info
+                // Renaming a file legitimately advances its change time.
+                compare.st_ctimespec = saved.st_ctimespec
+                guard sameSnapshot(saved, compare) else { throw TransferProblem("The file changed while being published.") }
+            }
+            rootSnapshot = info
+        }
+    }
+
+    func verifyEntry(_ relative: String) throws {
+        try validateRoot()
+        var handle = root, path = key
+        for component in relative.split(separator: "/").map(String.init) {
+            path += "/" + component
+            guard let entry = entries[path] else { throw TransferProblem("Missing published entry.") }
+            handle = try handle.child(component, directory: entry.directory)
+            guard FileIdentity(try handle.info) == entry.identity else { throw TransferProblem("A published entry was replaced.") }
+        }
+        guard let entry = entries[path] else { throw TransferProblem("Unknown published entry.") }
+        if entry.directory {
+            guard Set(try handle.names()) == entry.children else { throw TransferProblem("The published folder contents changed.") }
+        } else if !relative.isEmpty {
+            guard let saved = entry.finalInfo, sameSnapshot(saved, try handle.info) else {
+                throw TransferProblem("A published file changed after verification.")
+            }
+        }
+    }
+
+    func verify() throws {
+        for path in entries.keys {
+            try Task.checkCancellation()
+            try verifyEntry(path == key ? "" : String(path.dropFirst(key.count + 1)))
+        }
+        try validateRoot()
     }
 }

@@ -29,6 +29,8 @@ func macSelfCheck(_ input: URL) throws {
     _ = try PDFWork.exportImages(fixture,destination:nil,pages:[2],dpi:72,jpg:true)
     let pdf = try MacExports.run("convert.pdf",urls:images,combined:dir)
     guard CGPDFDocument(pdf[0] as CFURL)?.numberOfPages == 3 else { throw FileProblem("Combined PDF validation failed.") }
+    try checkIndirectPDF(fixture,folder:dir)
+    try checkPDFSnapshot(fixture, folder: dir)
     let page2 = PageChoice(source:fixture,page:2,rotation:90)
     let arranged = try PDFWork.assemble([[page2,PageChoice(source:fixture,page:1),page2]],destination:dir,stem:"arranged")
     guard let assembled = CGPDFDocument(arranged as CFURL), assembled.page(at:1)?.rotationAngle == 90,
@@ -51,6 +53,7 @@ func macSelfCheck(_ input: URL) throws {
 
     let art = dir.appendingPathComponent("private.png")
     try makeMediaFixture(art)
+    try checkOrientationAndAlpha(dir)
     let bitmap = try MacExports.image(art)
     var edit = ImageRecipe()
     edit.marks = [ImageMark(tool:.redact,points:[CGPoint(x:0.2,y:0.25),CGPoint(x:0.6,y:0.75)])]
@@ -103,3 +106,80 @@ func makeMediaFixture(_ url: URL) throws {
     guard CGImageDestinationFinalize(destination) else { throw FileProblem("Cannot create fixture.") }
 }
 
+
+private func checkIndirectPDF(_ original: URL, folder: URL) throws {
+    let baseline = try PDFWork.Inspection(original)
+    guard let root = baseline.trailer["/Root"] as? String, var catalog = baseline.resolve(root) as? PDFWork.Object,
+          let page = baseline.resolve(baseline.pages[0]) as? PDFWork.Object,
+          let annotations = baseline.resolve(page["/Annots"]) as? [String], let ref = annotations.first,
+          var link = baseline.resolve(ref) as? PDFWork.Object, var action = baseline.resolve(link["/A"]) as? PDFWork.Object,
+          let maxID = baseline.header["maxobjectid"] as? Int else { throw FileProblem("Invalid test fixture.") }
+    let view = "\(maxID+1) 0 R", uri = "\(maxID+2) 0 R"
+    catalog["/OpenAction"] = view; action["/URI"] = uri; link["/A"] = action
+    var changes: PDFWork.Object = ["obj:"+root:["value":catalog],"obj:"+ref:["value":link],
+        "obj:"+view:["value":[baseline.pages[0],"/Fit"]],"obj:"+uri:["value":"u:https://example.invalid/"]]
+    for unsafeURI in [false,true] {
+        if unsafeURI { changes["obj:"+uri] = ["value":"u:file:///unavailable"] }
+        let json = folder.appendingPathComponent("test-patch.json")
+        let source = folder.appendingPathComponent(unsafeURI ? "unsupported-link.pdf" : "passive-opening.pdf")
+        try JSONSerialization.data(withJSONObject:["qpdf":[baseline.header,changes]]).write(to:json)
+        _ = try MediaWork.invoke("qpdf/bin/qpdf",[original.path,"--update-from-json="+json.path,source.path])
+        try FileManager.default.removeItem(at:json)
+        let check = try PDFWork.Inspection(source)
+        guard check.initialView, check.interactive == unsafeURI else { throw FileProblem("Indirect URL or opening view was misclassified.") }
+        if !unsafeURI {
+            do { try check.allowRewrite(assembly:true); throw CocoaError(.validationMultipleErrors) } catch is FileProblem {}
+            _ = try PDFWork.assemble([[PageChoice(source:source,page:1)]],destination:folder,stem:"confirmed assembly",discardInitialView:true)
+        }
+    }
+}
+
+private func checkPDFSnapshot(_ fixture: URL, folder: URL) throws {
+    let source = folder.appendingPathComponent("changing source.pdf")
+    try FileManager.default.copyItem(at: fixture, to: source)
+    do {
+        _ = try PDFWork.InputSnapshot(source, byteLimit: 1)
+        throw FileProblem("PDF snapshot accepted an over-budget source.")
+    } catch let error as FileProblem where error.message.contains("per-file") {}
+
+    let replacement = Data("Independent replacement for a synthetic source".utf8)
+    let privateFile: URL
+    do {
+        var inputs = PDFWork.Inputs()
+        let captured = try inputs.capture(source)
+        privateFile = captured.url
+        let before = try PDFWork.Inspection(privateFile)
+        try replacement.write(to: source, options: .atomic)
+        guard try inputs.capture(source) === captured,
+              let rewritten = try PDFWork.rewrite(source, destination: folder, mode: .metadata(title: "Snapshot", author: ""), inputs: inputs),
+              rewritten.lastPathComponent == "changing source properties.pdf",
+              try PDFWork.Inspection(rewritten).pages.count == before.pages.count else {
+            throw FileProblem("PDF rewrite used a different input from preflight.")
+        }
+        let page = PageChoice(source: source, page: 1)
+        let assembled = try PDFWork.assemble([[page, page]], destination: folder, stem: "snapshot-assembly", inputs: inputs)
+        let rendered = try PDFWork.exportImages(source, destination: folder, pages: [1], dpi: 36, jpg: false, inputs: inputs)
+        guard try PDFWork.Inspection(assembled).pages.count == 2,
+              FileManager.default.fileExists(atPath: rendered.appendingPathComponent("Page 0001.png").path),
+              try QRScan.read([source], pages: [1], inputs: inputs).isEmpty,
+              try Data(contentsOf: source) == replacement else {
+            throw FileProblem("A PDF export or scan reopened the replaced source.")
+        }
+    }
+    guard !FileManager.default.fileExists(atPath: privateFile.path) else { throw FileProblem("PDF snapshot outlived its consumers.") }
+}
+
+private func checkOrientationAndAlpha(_ folder: URL) throws {
+    let frame = try MacExports.pixels(30,20,white:false)
+    frame.setFillColor(CGColor(srgbRed:1,green:0,blue:0,alpha:1))
+    frame.fill(CGRect(x:0,y:0,width:10,height:20))
+    guard let raw = frame.makeImage() else { throw FileProblem("Orientation fixture failed.") }
+    let source = folder.appendingPathComponent("oriented.tiff")
+    guard let encoder = CGImageDestinationCreateWithURL(source as CFURL,UTType.tiff.identifier as CFString,1,nil) else { throw FileProblem("TIFF fixture failed.") }
+    CGImageDestinationAddImage(encoder,raw,[kCGImagePropertyOrientation:6] as CFDictionary)
+    guard CGImageDestinationFinalize(encoder) else { throw FileProblem("TIFF fixture failed.") }
+    let normalized = try MacExports.image(source)
+    guard normalized.width == 20, normalized.height == 30 else { throw FileProblem("Image orientation was ignored.") }
+    _ = try MacExports.run("convert.jpg",urls:[source],combined:folder)
+    _ = try MacExports.run("convert.png",urls:[source],combined:folder)
+}

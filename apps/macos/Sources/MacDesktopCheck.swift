@@ -30,6 +30,39 @@ enum MacDesktopCheck {
         window.sendEvent(event)
     }
 
+    private static func verifyRecovery(in evidence: URL) throws {
+        let folder = evidence.appendingPathComponent("state-test", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        let path = folder.appendingPathComponent("preferences.json")
+        let broken = Data("interrupted".utf8)
+        try broken.write(to: path, options: .withoutOverwriting)
+        let state = MacState(root: folder)
+        let recovery = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        try require(state.recoveryMessage != nil && recovery.count == 1, "Damaged preferences were not preserved.")
+        try require(try Data(contentsOf: recovery[0]) == broken, "Recovery copy changed.")
+        let paths = (1...52).map { folder.appendingPathComponent("Result-\($0)") }
+        try state.record(paths, operation: "Test")
+        try require(MacState(root: folder).value.recent.count == 50, "History exceeded its limit.")
+        try state.update { $0.keepHistory = false }
+        try require(MacState(root: folder).value.recent.isEmpty, "Disabled history still persisted references.")
+        let legacy = Data(#"{"version":1,"appearance":"Light","modeKeys":["Alt","Ctrl","Shift"],"exportDirectory":"/unexpected"}"#.utf8)
+        try legacy.write(to: path, options: .atomic)
+        let migrated = MacState(root: folder)
+        try require(migrated.value.modeKeys == ["Alt","Ctrl","Shift"] && migrated.value.exportDirectory == nil, "Version-one migration failed.")
+    }
+
+    private static func memory() -> UInt64 {
+        var info = mach_task_basic_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) { address in
+            address.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? info.resident_size : 0
+    }
+
     static func run(app: AppDelegate, home: WorkspaceWindow, wheel: DragWheel, fixture: URL, evidence: URL) async {
         do {
             // Only generated test inputs are presented to the visible windows or saved in captures.
@@ -39,6 +72,8 @@ enum MacDesktopCheck {
             try fm.createDirectory(at: dir, withIntermediateDirectories: false)
             let file = dir.appendingPathComponent("Navigation.pdf")
             try fm.copyItem(at: fixture, to: file)
+            try verifyRecovery(in: evidence)
+            let initialMemory = memory()
             let digest = SHA256.hash(data: try Data(contentsOf: file))
             let before = ProcessInfo.processInfo.systemUptime
             try await Task.sleep(nanoseconds: 250_000_000)
@@ -78,6 +113,33 @@ enum MacDesktopCheck {
                 try await Task.sleep(nanoseconds: 75_000_000)
                 try capture(home.panel, evidence.appendingPathComponent(["home","recent","jobs","settings"][page.rawValue] + ".png"))
             }
+            for appearance in ["Light", "Dark", "System"] {
+                @MainActor func findAppearance(_ view: NSView) -> NSPopUpButton? {
+                    if let popup = view as? NSPopUpButton, popup.accessibilityLabel() == "Appearance" { return popup }
+                    return view.subviews.lazy.compactMap { findAppearance($0) }.first
+                }
+                guard let host = home.panel.contentView, let popup = findAppearance(host) else { throw FileProblem("Missing appearance control.") }
+                popup.selectItem(withTitle: appearance)
+                _ = popup.sendAction(popup.action, to: popup.target)
+                try require(home.state.value.appearance == appearance, "Theme preference did not apply.")
+                try await Task.sleep(nanoseconds: 100_000_000)
+                if appearance != "System" { try capture(home.panel, evidence.appendingPathComponent("settings-" + appearance + ".png")) }
+            }
+            let batch = try (0..<16).map { i -> URL in
+                let copy = dir.appendingPathComponent("Batch-\(i).png")
+                try fm.copyItem(at: pages[i % pages.count], to: copy)
+                return copy
+            }
+            app.route("convert.jpg", urls: batch)
+            try await Task.sleep(nanoseconds: 30_000_000)
+            let cancelStart = ProcessInfo.processInfo.systemUptime
+            app.route("cancel", urls: [])
+            while home.jobs.isBusy && ProcessInfo.processInfo.systemUptime - cancelStart < 8 {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            guard let cancelled = home.jobs.completed.first, cancelled.items.count == batch.count,
+                  cancelled.items.contains(where: { $0.state == .cancelled }) else { throw FileProblem("Batch cancellation failed.") }
+            let cancelTime = (ProcessInfo.processInfo.systemUptime - cancelStart) * 1000
             home.panel.performClose(nil)
             try require(!home.panel.isVisible, "Closing Home failed.")
             app.route("wheel", urls: [file])
@@ -89,6 +151,8 @@ enum MacDesktopCheck {
                 "sourceSHA256": digest.map { String(format: "%02x", $0) }.joined(),
                 "screens": NSScreen.screens.map { ["frame": NSStringFromRect($0.frame), "scale": String(Double($0.backingScaleFactor))] },
                 "partialBatch": result.summary, "renderedPages": pages.count, "output": result.outputs[0].path,
+                "batchCancellationMilliseconds": cancelTime, "batchAfterCancel": cancelled.summary,
+                "initialResidentBytes": initialMemory, "finalResidentBytes": memory(), "preferenceRecovery": "passed",
                 "wheelOpenMillisecondsDuringJob": latencies, "elapsedSeconds": ProcessInfo.processInfo.systemUptime - before
             ]
             let bytes = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])

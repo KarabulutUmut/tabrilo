@@ -206,7 +206,8 @@ final class DragWheel {
             }
             mode = next
             if !panel.isVisible {
-                panel.alphaValue = 0.04
+                // Finder must hit-test this destination before AppKit can deliver NSDraggingInfo.
+                panel.alphaValue = 1
                 show(at: point)
                 let generation = epoch
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
@@ -233,7 +234,9 @@ final class DragWheel {
             shield.collectionBehavior = panel.collectionBehavior
             shield.level = NSWindow.Level(rawValue: panel.level.rawValue - 1)
             shield.backgroundColor = .black
-            shield.alphaValue = 0.025
+            // WindowServer passes drags through nearly transparent panels. A visible
+            // scrim keeps Finder from receiving an outside release while we own the drag.
+            shield.alphaValue = 0.12
             shield.hasShadow = false
             shield.hidesOnDeactivate = false
             let target = CancelDestination(frame: NSRect(origin: .zero, size: screen.frame.size))

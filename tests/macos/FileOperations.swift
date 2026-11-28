@@ -36,6 +36,13 @@ func list(_ url: URL) throws -> [String] { try FileManager.default.contentsOfDir
             try rejects(name) { _ = try MacArchive.extract(archives.appendingPathComponent(name), to: dest) }
             try expect(try list(dest) == originalNames, "Rollback after " + name)
         }
+        let pathStage = try StagedTree(in: DirectoryPin(dest))
+        for name in ["..", "/absolute", "C:\\file", "file:stream", "CON", "bad//entry", "a/../b"] {
+            var paths = ArchivePath()
+            try rejects("path policy") { _ = try paths.create(name, directory: false, in: pathStage, limit: 100) }
+        }
+        try pathStage.rollback()
+        try expect(try list(dest) == originalNames, "Unsafe name validation only touches owned stage")
         let archive = archives.appendingPathComponent("sample.zip")
         for budget in [ArchiveBudget(entries: 0), ArchiveBudget(perFile: 2), ArchiveBudget(total: 3),
                        ArchiveBudget(reserve: Int.max / 2), ArchiveBudget(seconds: 0)] {
@@ -88,6 +95,35 @@ func list(_ url: URL) throws -> [String] { try FileManager.default.contentsOfDir
         let publishedFolder = try MacMove.transfer(folder, to: dest)
         try expect(try list(publishedFolder) == ["nested"] && !fm.fileExists(atPath: folder.path), "Folder move")
         print("Verified atomic file/folder Move, Unicode names, collision and descendant rejection.")
+
+        // Exercise the publish/retire boundary with a changed copy. Source
+        // contents must survive, including when an entire published root moves.
+        for replaceRoot in [false, true] {
+            let inputTree = moves.appendingPathComponent(replaceRoot ? "root-replaced" : "file-modified")
+            try fm.createDirectory(at: inputTree, withIntermediateDirectories: false)
+            try content.write(to: inputTree.appendingPathComponent("child"))
+            let from = try DirectoryPin(moves), target = try DirectoryPin(dest)
+            let stage = try StagedTree(in: target)
+            let info = try from.handle.namedInfo(inputTree.lastPathComponent)
+            var copy = CrossVolumeTransfer(origin: from, stage: stage, volume: info.st_dev)
+            try copy.copy(parent: from.handle, name: inputTree.lastPathComponent, key: "", expected: info)
+            let published = try stage.publishItem("item", as: inputTree.lastPathComponent)
+            try published.verify()
+            let moved = dest.appendingPathComponent(inputTree.lastPathComponent)
+            if replaceRoot {
+                try fm.moveItem(at: moved, to: dest.appendingPathComponent("displaced"))
+                try fm.createDirectory(at: moved, withIntermediateDirectories: false)
+                try content.write(to: moved.appendingPathComponent("child"))
+            } else {
+                try Data("changed".utf8).write(to: moved.appendingPathComponent("child"))
+            }
+            try rejects("retire after published destination changed") {
+                try copy.retire(inputTree.lastPathComponent, after: published)
+            }
+            try expect(try data(inputTree.appendingPathComponent("child")) == content, "Retirement must retain original tree")
+            try stage.rollback()
+        }
+        print("Verified post-publication content and root replacements both preserve the original source tree.")
 
         if CommandLine.arguments.count == 3 {
             let second = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)

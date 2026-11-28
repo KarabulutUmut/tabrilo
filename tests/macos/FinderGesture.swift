@@ -75,7 +75,14 @@ struct WheelWindow {
 }
 func activeWheel(_ pid: pid_t) -> WheelWindow? {
     let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
-    for row in rows where row[kCGWindowOwnerPID as String] as? Int == Int(pid) {
+    let ours = rows.filter { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) }
+    let display = CGDisplayBounds(CGMainDisplayID())
+    guard ours.contains(where: { entry in
+        guard let value = entry[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: value as CFDictionary) else { return false }
+        return frame == display && (entry[kCGWindowLayer as String] as? Int ?? 0) > 0
+    }) else { return nil }
+    for row in ours {
         guard let value = row[kCGWindowBounds as String] as? [String: Any],
               let bounds = CGRect(dictionaryRepresentation: value as CFDictionary),
               abs(bounds.width - 328) < 2, abs(bounds.height - 328) < 2,
@@ -266,16 +273,31 @@ func test() throws {
     }
     let destinationWindow = try wait("fixture receiving window") { taskWindow(finderAX, receiving.lastPathComponent) }
     let target = frame(destinationWindow)!
-    let anchor = CGPoint(x: target.midX - 30, y: target.midY)
+    let normalAnchor = CGPoint(x: target.midX - 30, y: target.midY)
+    var anchor = normalAnchor
     let outside = CGPoint(x: target.maxX - 55, y: target.midY + 115)
     func start(_ both: Bool = false) throws {
         try finder(both ? "select-both" : "select")
         try require(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder", "Finder must own the foreground")
+        let beforeDrag = NSPasteboard(name: .drag).changeCount
         let at = try icon(finderAX)
+        var hit: AXUIElement?
+        let system = AXUIElementCreateSystemWide()
+        guard AXUIElementCopyElementAtPosition(system, Float(at.x), Float(at.y), &hit) == .success,
+              let hit, let containing = ax(hit, kAXWindowAttribute),
+              ax(containing as! AXUIElement, kAXTitleAttribute) as? String == fixture.lastPathComponent else {
+            throw Check("Fixture icon is obscured. Leave the synthetic Source and Receiving windows in front.")
+        }
         mouse(.mouseMoved, at); usleep(80000); mouse(.leftMouseDown, at); usleep(120000)
         travel(CGPoint(x: at.x + 26, y: at.y + 6), steps: 6)
         usleep(180000)
         travel(anchor, steps: 15)
+        let drag = NSPasteboard(name: .drag)
+        try require(drag.changeCount != beforeDrag && drag.types?.contains(.fileURL) == true,
+                    "Finder did not start a fresh native file drag at the fixture icon (\(Int(at.x)), \(Int(at.y))).")
+        let selection = drag.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        try require(Set(selection.map { $0.standardizedFileURL.path }) == Set((both ? [input, child] : [input]).map(\.path)),
+                    "Finder drag must carry exactly the owned fixture selection.")
     }
     // First prove this exact receiver accepts a Finder drop when no wheel acquired it.
     try start()
@@ -286,14 +308,18 @@ func test() throws {
     else { try fm.moveItem(at: receiving.appendingPathComponent("sample.png"), to: input) }
     usleep(350000)
     print("Ordinary Finder drop reached Receiving.")
-    for background in [false, true] {
+    let phase = ProcessInfo.processInfo.environment["TABRILO_FINDER_PHASE"] ?? "full"
+    try require(["full", "background", "actions"].contains(phase), "Unknown Finder test phase")
+    for background in phase == "actions" ? [] : phase == "background" ? [true] : [false, true] {
         if background {
             guard let close = ax(home, kAXCloseButtonAttribute) else { throw Check("Missing Home close button") }
             try require(AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString) == .success, "Home close")
             usleep(250000)
             try require(owner.isRunning, "Background mode must keep Tabrilo available")
         }
-        for scenario in ["outside", "center", "gap", "escape", "return"] {
+        for scenario in ["outside", "center", "gap", "escape", "edge", "return"] {
+            anchor = scenario == "edge" ? CGPoint(x: target.maxX - 12, y: target.midY) : normalAnchor
+            print("Starting \(background ? "background" : "Home") \(scenario).")
             try start()
             tapMode(56, flag: .maskShift)
             for step in 1...4 {
@@ -317,6 +343,11 @@ func test() throws {
             switch scenario {
             case "outside": release = outside
             case "center": release = center
+            case "edge":
+                try require(CGDisplayBounds(CGMainDisplayID()).contains(window.bounds) &&
+                            window.bounds.maxX >= Double(width) - 10 && anchor.x - center.x > 100,
+                            "Native edge invocation must clamp the wheel on the attached display")
+                release = center
             case "gap": release = CGPoint(x: center.x + 110, y: center.y)
             case "escape":
                 travel(valid)
@@ -341,16 +372,52 @@ func test() throws {
             }
             try require(try sha(input) == hash && names(receiving).isEmpty && names(fixture) == ["Folder sample", "sample.png"],
                         "Unexpected Finder publish, source modification or underlying transfer in " + scenario)
-            print("\(background ? "Background" : "Home") \(scenario): source hash retained, Receiving empty.")
+            let receivedNames = try fm.contentsOfDirectory(atPath: receiving.path).sorted()
+            print("\(background ? "Background" : "Home") \(scenario): source hash \(hash); exact Receiving entries \(receivedNames).")
         }
     }
-    // The owner's explicit clipboard acceptance uses only these disposable references.
+    // A real table-row drag must carry the file reference to the Finder destination.
+    try start()
+    tapMode(58, flag: .maskAlternate)
+    mouse(.leftMouseDragged, CGPoint(x: anchor.x + 3, y: anchor.y))
+    let floatWheel = try wait("Float action wheel") { activeWheel(owner.processIdentifier) }
+    try confirmWheelMode(owner.processIdentifier, "Actions")
+    let floatSlot = CGPoint(x: floatWheel.bounds.midX + 94, y: floatWheel.bounds.midY - 54)
+    travel(floatSlot); usleep(100000); mouse(.leftMouseUp, floatSlot)
+    let shelf = try wait("Float shelf") { taskWindow(appAX, "Float") }
+    let shelfRow = try wait("Float's source row") {
+        visit(shelf) { element in
+            (ax(element, kAXRoleAttribute) as? String) == kAXRowRole && (frame(element)?.height ?? 0) > 0
+        }
+    }
+    let row = frame(shelfRow)!
+    let rowPoint = CGPoint(x: row.minX + min(45, row.width / 2), y: row.midY)
+    mouse(.mouseMoved, rowPoint); usleep(90000); mouse(.leftMouseDown, rowPoint); usleep(100000)
+    travel(CGPoint(x: rowPoint.x + 25, y: rowPoint.y), steps: 8)
+    travel(anchor, steps: 18); usleep(100000); mouse(.leftMouseUp, anchor)
+    let shelfCopy = receiving.appendingPathComponent("sample.png")
+    _ = try wait("Float file pasted into Finder") { fm.fileExists(atPath: shelfCopy.path) ? true : nil }
+    try require(try sha(shelfCopy) == hash && sha(input) == hash, "Float drag preserved source and copied bytes")
+    try fm.moveItem(at: shelfCopy, to: runDir.appendingPathComponent("float-copy.png"))
+    if let close = ax(shelf, kAXCloseButtonAttribute) {
+        _ = AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString)
+    }
+    print("Float's native row drag copied one file into Receiving. Both SHA-256 hashes matched.")
+
+    guard ProcessInfo.processInfo.environment["TABRILO_TEST_CLIPBOARD"] == "1" else {
+        print("Clipboard test skipped. Pass --replace-test-clipboard to include Finder paste.")
+        return
+    }
+    // Explicit opt-in replaces the general clipboard with these disposable references.
+    let clipboardGeneration = NSPasteboard.general.changeCount
     try start(true)
     tapMode(58, flag: .maskAlternate)
     mouse(.leftMouseDragged, CGPoint(x: anchor.x + 3, y: anchor.y))
     let actions = try wait("Actions wheel") { activeWheel(owner.processIdentifier) }
+    try confirmWheelMode(owner.processIdentifier, "Actions")
     let copy = CGPoint(x: actions.bounds.midX + 94, y: actions.bounds.midY + 54)
     travel(copy); mouse(.leftMouseUp, copy); usleep(250000)
+    try require(NSPasteboard.general.changeCount != clipboardGeneration, "Copy did not publish new fixture references")
     try pasteReferences(finderAX)
     print("Finder pasted the exact file and folder references. File hash and folder contents matched.")
 }

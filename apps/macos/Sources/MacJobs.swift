@@ -50,11 +50,11 @@ final class MacJobs {
                 }
                 await MainActor.run { self.progress?("\(label) · \(index + 1) of \(items.count)", origin) }
                 do {
+                    let before = item.compressionSource.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
                     let outputs = try autoreleasepool { try item.run() }
                     let unchanged = outputs.isEmpty && item.compressionSource != nil
                     var detail = unchanged ? "No smaller copy" : outputs.isEmpty ? "Completed" : outputs.map(\.lastPathComponent).joined(separator: ", ")
-                    if let input = item.compressionSource, let output = outputs.first,
-                       let before = try? input.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                    if let before, let output = outputs.first,
                        let after = try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize {
                         detail += " · \(before) → \(after) bytes"
                     }

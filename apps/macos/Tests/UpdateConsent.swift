@@ -54,6 +54,11 @@ while Date() < deadline {
                     let text = (value(element, kAXValueAttribute) as? String ?? "") + (value(element, kAXTitleAttribute) as? String ?? "")
                     return text.localizedCaseInsensitiveContains("up to date") || text.localizedCaseInsensitiveContains("newest version")
                 }
+                if expect == "os", elements.contains(where: { element in
+                    (value(element, kAXValueAttribute) as? String ?? "").localizedCaseInsensitiveContains("macOS version is too old")
+                }), !clicked.contains("Install Update") {
+                    print("Sparkle rejected the signed feed item's minimum macOS version."); exit(0)
+                }
                 if expect == "current", availableMessage, !clicked.contains("Install Update") {
                     print("No compatible newer update was offered."); exit(0)
                 }
@@ -67,7 +72,13 @@ while Date() < deadline {
                         _ = AXUIElementPerformAction(e, kAXPressAction as CFString); print("The installed app reported rejection."); exit(0)
                     }
                     if label == "Cancel" && !clicked.contains("Install Update") { continue }
-                    let allowed = expect == "cancel" ? ["Install Update","Cancel"] : ["Install Update","Install and Relaunch","Install & Relaunch","Relaunch"]
+                    let allowed: [String]
+                    switch expect {
+                    case "cancel": allowed = ["Install Update", "Cancel"]
+                    case "reject": allowed = ["Install Update"]
+                    case "accept": allowed = ["Install Update", "Install and Relaunch", "Install & Relaunch", "Relaunch"]
+                    default: allowed = []
+                    }
                     guard allowed.contains(label), !clicked.contains(label),
                           (value(e, kAXEnabledAttribute) as? Bool) == true else { continue }
                     if label.contains("Relaunch") {

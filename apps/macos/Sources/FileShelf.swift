@@ -7,7 +7,12 @@ final class FileShelf: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSW
     private let panel = NSPanel(contentRect: NSRect(x:0,y:0,width:330,height:190),styleMask:[.titled,.closable,.utilityWindow],backing:.buffered,defer:false)
     override init() {
         super.init()
-        panel.title = "Float"; panel.level = .floating; panel.delegate = self
+        panel.title = "Float"
+        panel.level = .floating
+        panel.delegate = self
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.center()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("file"))
         table.addTableColumn(column); table.headerView = nil; table.dataSource = self; table.delegate = self
         table.allowsMultipleSelection = true; table.setDraggingSourceOperationMask(.copy,forLocal:false)
@@ -21,7 +26,10 @@ final class FileShelf: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSW
     func add(_ files: [URL]) throws {
         let added = files.filter { !urls.contains($0) }
         guard urls.count + added.count <= 64 else { throw FileProblem("Float holds up to 64 items.") }
-        urls += added; table.reloadData(); panel.makeKeyAndOrderFront(nil)
+        urls += added
+        table.reloadData()
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
     }
     @objc private func removeRows() { for row in table.selectedRowIndexes.reversed() { urls.remove(at:row) }; table.reloadData() }
     @objc private func clear() { urls = []; table.reloadData() }

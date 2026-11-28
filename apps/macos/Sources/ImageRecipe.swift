@@ -35,8 +35,14 @@ struct ImageRecipe: Equatable, Sendable {
 
     func render(_ input: CGImage, previewMax: Int? = nil) throws -> CGImage {
         let iw = CGFloat(input.width), ih = CGFloat(input.height)
-        let clipped = CGRect(x:crop.minX*iw,y:crop.minY*ih,width:crop.width*iw,height:crop.height*ih)
-            .integral.intersection(CGRect(x:0,y:0,width:iw,height:ih))
+        func pixelBounds(_ r: CGRect) -> CGRect {
+            // Mapping an exact numeric endpoint through a normalized coordinate can
+            // move it by a few floating-point ULPs. Snap only that rounding error.
+            func snap(_ n: CGFloat) -> CGFloat { abs(n.rounded()-n) <= max(8*n.ulp,1e-12) ? n.rounded() : n }
+            let x = floor(snap(r.minX*iw)), y = floor(snap(r.minY*ih))
+            return CGRect(x:x,y:y,width:ceil(snap(r.maxX*iw))-x,height:ceil(snap(r.maxY*ih))-y)
+        }
+        let clipped = pixelBounds(crop).intersection(CGRect(x:0,y:0,width:iw,height:ih))
         guard clipped.width >= 1, clipped.height >= 1, width >= 0, height >= 0,
               (0...2000).contains(padding), (0...2000).contains(radius), (0...3).contains(turns),
               (-1...1).contains(brightness), (0...3).contains(contrast), (0...3).contains(saturation)
@@ -79,13 +85,23 @@ struct ImageRecipe: Equatable, Sendable {
         }
         let masks = marks.filter { $0.tool == .redact }
         func rect(_ mark: ImageMark) -> CGRect {
-            CGRect(x:mark.rect.minX*iw,y:mark.rect.minY*ih,width:mark.rect.width*iw,height:mark.rect.height*ih).integral
+            pixelBounds(mark.rect)
         }
-        if !masks.isEmpty {
+        let protectedRegions = try masks.map { mark -> CGRect in
+            guard mark.points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }), !mark.rect.isEmpty else {
+                throw FileProblem("A redaction must cover an area. Draw or resize the region.")
+            }
+            let covered = rect(mark).intersection(clipped)
+            guard !covered.isNull, covered.width >= 1, covered.height >= 1 else {
+                throw FileProblem("A redaction lies outside the cropped image. Adjust the crop or region.")
+            }
+            return rect(mark)
+        }
+        if !protectedRegions.isEmpty {
             let safe = try MacExports.pixels(input.width,input.height,white:false)
             safe.draw(bitmap,in:CGRect(x:0,y:0,width:iw,height:ih))
             safe.setShouldAntialias(false); safe.setBlendMode(.copy); safe.setFillColor(CGColor(gray:0,alpha:1))
-            for mask in masks { safe.fill(rect(mask)) }
+            for region in protectedRegions { safe.fill(region) }
             guard let redacted = safe.makeImage() else { throw FileProblem("Could not replace protected pixels.") }
             bitmap = redacted
         }
@@ -121,7 +137,7 @@ struct ImageRecipe: Equatable, Sendable {
         }
         // Seal mask coverage in the same transform after resampling.
         ctx.setShouldAntialias(false); ctx.setBlendMode(.copy); ctx.setFillColor(CGColor(gray:0,alpha:1))
-        for mask in masks { ctx.fill(rect(mask)) }
+        for region in protectedRegions { ctx.fill(region) }
         guard let output = ctx.makeImage() else { throw FileProblem("Could not render edited image.") }
         return output
     }

@@ -295,8 +295,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         let output = destination
-        if NativeEditors.present(id, urls: urls, destination: output, submit: { [weak self] title, run in
-            do { try self?.jobs.submit(title, items: [WorkItem(name: title, run: run)], origin: origin) }
+        if NativeEditors.present(id, urls: urls, destination: output, submit: { [weak self] title, input, run in
+            do { try self?.jobs.submit(title, items: [WorkItem(name: title, compressionSource: input, run: run)], origin: origin) }
             catch { self?.say(error.localizedDescription) }
         }, notify: { [weak self] in self?.say($0) }) { return }
 

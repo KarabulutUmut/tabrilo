@@ -49,6 +49,13 @@ final class MacSettings: NSObject {
         directory.toolTip = value.exportDirectory ?? "Beside each original"
         let login = SMAppService.mainApp.status
         let loginTitle = login == .requiresApproval ? "Login item awaiting approval" : "Launch at login"
+        let office: [NSView]
+        if Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String == "office" {
+            office = [NSTextField(labelWithString: "Bundled LibreOffice 26.8.3")]
+        } else {
+            office = [CommandButton("Choose from Applications…") { [weak self] in self?.chooseOffice() },
+                      CommandButton("Clear") { [weak self] in OfficeRenderer.configuredBundlePath = nil; self?.changed?() }]
+        }
         let grid = NSGridView(views: [
             row("Appearance", [popup("Appearance", ["System", "Light", "Dark"], value.appearance, #selector(theme(_:)))]),
             row("Wheel keys", [NSTextField(labelWithString: "Convert / Tools / Actions")]),
@@ -64,8 +71,7 @@ final class MacSettings: NSObject {
                 let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
                 _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
             }]),
-            row("Office engine", [CommandButton("Choose LibreOffice.app…") { [weak self] in self?.chooseOffice() },
-                                  CommandButton("Use bundled") { [weak self] in OfficeRenderer.configuredBundlePath = nil; self?.changed?() }]),
+            row("Office engine", office),
             row("Updates", [checkbox("Check once at launch", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
                             CommandButton("Check now") { [weak self] in self?.check?() }])
         ])
@@ -108,9 +114,17 @@ final class MacSettings: NSObject {
     private func chooseOffice() {
         let picker = NSOpenPanel()
         picker.allowedContentTypes = [.applicationBundle]
+        picker.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        picker.message = "Choose the native LibreOffice 26.8.3 application under /Applications."
         picker.prompt = "Use engine"
         guard picker.runModal() == .OK, let url = picker.url else { return }
+        let old = OfficeRenderer.configuredBundlePath
         OfficeRenderer.configuredBundlePath = url.path
-        notify?(OfficeRenderer.available ? "Office renderer available." : "This bundle does not contain a compatible renderer.")
+        guard OfficeRenderer.available else {
+            OfficeRenderer.configuredBundlePath = old
+            notify?("Choose LibreOffice 26.8.3 for Apple Silicon under /Applications.")
+            return
+        }
+        notify?("Office renderer selected: " + url.lastPathComponent)
     }
 }
