@@ -1,81 +1,83 @@
 # Tabrilo functional acceptance
 
-Windows 0.2.0 review packages come from `ff2c490391384158a15bdd1a9694541c8728a1bb` on [merged PR #8](https://github.com/KarabulutUmut/tabrilo/pull/8).
-Owner accepted Windows functionality. Reviewed head `13ff9e6` merged at `c3f3cb9` after the packages were built. Visual redesign is deferred until Mac functionality is complete.
-Both are per-user, self-contained Windows x64 builds for OS build 19041 or newer. The local channel has no production feed.
-Testing used Windows 10 Home 22H2 build 19045.6466, PowerShell 7.6.9, SDK 10.0.404 and separate fresh hosted Windows runners.
+The owner accepted Windows 0.2.0. The binaries came from `ff2c490391384158a15bdd1a9694541c8728a1bb`, reviewed head `13ff9e6`, merged at `c3f3cb9`.
+Windows receipts and the Windows-only desktop, UI, codec, installer and installed update evidence remain in the
+[accepted handoff](https://github.com/KarabulutUmut/tabrilo/blob/c3f3cb9a20421528fe5b4ef40592a8d7ebc1d147/STATUS.md).
+Authenticated readback of archive alert #1 returned HTTP 200, `fixed` at 2026-11-28 15:31:36 UTC.
+The owner deferred visual redesign until native Mac functionality is complete.
 
-## Review packages
+## Mac review packages
 
-| Edition | Local build ID | Installer bytes | Unpacked file bytes | Isolated installed file bytes including uninstaller |
-| --- | --- | ---: | ---: | ---: |
-| Core | `20261127-181131-8186927f` | 100,492,297 | 254,261,762 | 254,324,726 |
-| Office | `20261127-181214-62588332` | 615,288,263 | 1,860,777,313 | 1,860,840,276 |
+[Draft PR #9](https://github.com/KarabulutUmut/tabrilo/pull/9) targets the accepted main. The executable and both review archives use source `da3a9ff8fd6d6524ebd04d80521dc09f49c3c519`.
+Both are version 0.2.0, Mac build 1795886827, channel `review`, arm64 and ad-hoc signed. The deployment target is macOS 15.0.
+Package directories are relative to `artifacts/package/macos/da3a9ff8fd6d6524ebd04d80521dc09f49c3c519/`.
 
-Start `payload/Tabrilo.exe` in the corresponding directory under `artifacts/package/local/0.2.0`.
-Both receipts, installer checksums and packaged self-checks passed. The paired manifest is
-`artifacts/promotion/ff2c490391384158a15bdd1a9694541c8728a1bb/windows-review.json`.
-It gives exact executable and Setup paths, SHA-256 digests, identities, sizes and release-note inputs.
+| Edition | ZIP bytes | Installed file bytes | ZIP SHA-256 |
+| --- | ---: | ---: | --- |
+| Core | 5,404,621 | 14,335,951 | `83eea085ab8ecac724c43d6e03894d952d2656c038a9ba25743a98f216ce8337` |
+| Office | 330,209,581 | 820,236,971 | `355e7dc56ac493023d764acd75a982954738d70b66caf213beda0ed500f2b5e2` |
 
-## Windows verification matrix
+Each edition contains `Tabrilo.app`, its ZIP, `review.json`, `inventory.sha256` and `symlinks.txt`.
+Each ZIP was extracted to a fresh location. Strict bundle signature, file hashes, symlinks and processing with a system-only PATH passed.
+Hardware was Mac15,3, Apple M3, arm64, `sysctl.proc_translated=0`, macOS 26.6.2 (25G83), Swift 6.4.2, SDK 27.2, Xcode at /Applications/Xcode.app.
+The built-in Retina display was 3024 × 1964 pixels, 1512 × 982 logical points at 2×. GitHub authentication used the existing owner credential.
 
-| Area | Status and executed evidence |
+## Native capability and evidence
+
+| Area | Mac status |
 | --- | --- |
-| Routing and publication | Verified with evidence. Typed command registry, three modes, compatible formats, source-adjacent exports, collision-safe siblings, original hashes, cancellation and partial batches passed. |
-| Images | Verified with evidence. Required still-image codecs, HEIF fixture, JPEG alpha, orientation, edits/marks/framing, secure PNG masks and transformed coordinates passed. WIC and Pillow independently decoded outputs. |
-| PDF | Verified with evidence. Native page render, metadata full rewrite, guarded page assembly, links/destinations and both compression modes passed. PDFium matched all nine owner split pages in text, geometry and pixels. |
-| QR and archives | Verified with evidence. Multiple QR locations, ZIP/TAR/GZIP/TGZ/RAR, streamed limits, stage/rollback ownership, collision and input preservation passed. Additional native archive stress covered 160 publications. |
-| Office | Verified with evidence. Private offline LibreOffice 26.8.3.1 rendered two-page DOCX/PPTX with tables, embedded imagery and a missing title font. Page two had distinct text and pixels. External links failed safely. |
-| Real Explorer | Verified with evidence. Owner completed outside/center/gap/Esc and mode switching on 0.2.0. Automated Explorer on the packaged revision repeated five drags. Source SHA-256 stayed fixed, Receiving stayed empty and returning to JPG wrote one adjacent 100 × 70 JPEG. |
-| Universal actions | Verified with evidence. Earlier physical Share/cancel, Float drag-out, Explorer file-reference paste, exact Unicode paths in Notepad and Terminal working directory checks are retained. |
-| Move | Verified with evidence. Distinct volume GUIDs, file/folder success, collision, pre-cancel, in-flight file cancel, partial counts and safe retry. Cancelling the real Windows folder transfer left 3,748 source and 252 destination files in one run. All 4,000 hashes passed after retry. |
-| Native UI and load | Verified with evidence. Real wheel captures, feedback, both Settings themes, 150% text, Edit/Redact, PDF page previews, keyboard focus, monitor-edge containment and hosted system high contrast. Three fresh hosted processes preserved document colors and tile edges in high contrast and exited cleanly. |
-| External redaction paste | Verified with evidence. On `a9dd5f2`, Paint and Save copy produced 7,000 identical RGBA pixels including 425 opaque mask pixels. Independent PNG inspection found no metadata. The harness could not confirm restoration of the previous clipboard. |
-| Packages and upgrades | Verified with evidence. Both installed 0.1.99 apps accepted signed 0.2.0 upgrades of the same edition. A newer manually selected Office → core Setup also passed. Corrupt/truncated input preserved the old install. |
-| Update UI | Verified with evidence. Actual installed apps handled download/install consent and relaunched. History, settings and exports survived uninstall. The upgraded Office copy rendered both DOCX and PPTX offline. |
-| Security | Verified with evidence. Signed feed and installer, SHA-256, edition, origin, version/OS and PE identity checks. Authenticated GitHub API readback returned HTTP 200 for archive alert #1: fixed at 2026-11-28 15:31:36 UTC. |
-| Hardware | Implemented/unverified on mixed-DPI or negative-coordinate layouts. Both attached displays reported 96 DPI and nonnegative origins. Edge placement passed on both. |
-| Editable PDF → DOCX/PPTX | Not started. Editable reconstruction remains explicit future scope. |
+| Routing and state | Verified with evidence. Native pick/drop/paste and keyboard routes share capability checks, adjacent collision-safe publication and per-item Jobs. Verified mixed results, bounded history, recovery, themes and background behavior. |
+| Finder gesture | Verified with native Finder events, with Home open and closed. Tested outside, center, gap, Escape, edge clamp and leave/return. Checked mode switches, source hash, receiving contents and one adjacent JPEG. |
+| File actions | Verified with evidence. Finder pasted real file/folder references and received a Float drag. Unicode multi-path Copy, explicit Share cancellation, and Terminal's actual shell working directory passed external checks. |
+| Move | Verified with evidence. Same-volume and real cross-volume file/folder transfer, self/descendant rejection, collisions, original hash after cancellation, and verified published destination through source retirement. A changed destination yields an explicit partial result. |
+| Image processing | Verified with evidence. Required still-image formats, WebP export, rotated TIFF, white JPEG matte, JPEG-preserving metadata copy, sanitized PNG and multi-frame rejection. Compression reports measured sizes or no reduction. |
+| Image editors | Verified Edit, Crop, Annotate, Frame, Redact and Share copy saves. A separate AppKit paste matched all 8,000 expected pixels. After an empty mask, its validation message can linger while editing a valid mask. |
+| PDF | Verified full metadata rewrite, conservative/lossy compression, split/merge/organize, DPI scaling, rotated crop and annotation appearances. Independent readers checked text, geometry, links, outlines and pixels. Unsafe or unsupported operations give specific errors. |
+| QR | Verified with evidence. Local Vision scan preserves multiple Unicode payloads, page and position. HTTP(S) opening requires confirmation. The results and Copy action are local. |
+| Archives | Verified with evidence. Stored/DEFLATE ZIP, TAR, single-member GZIP, TGZ and a real single-volume RAR5 fixture. Descriptor-relative staging and bounded streamed output exercised rejection, cancellation, namespace changes and rollback. |
+| Offline Office | Verified bundled DOCX/PPTX to PDF, PNG and JPG. Checked page two, tables, images, geometry and engine cancellation. External hyperlinks, active content and unsupported parts are rejected. Core reported its missing engine. |
+| Installed updates | Verified actual Core→Core and Office→Office replacement, separate consent, relaunch, retained state and post-update Office rendering. Tested rejection, cancellation and retry, separate edition switch, and removal preserving exports. |
+| Accessibility and hardware | Verified keyboard wheel, Retina edge, AppKit light/dark/high-contrast. Owner kept VoiceOver off. Mixed-scale displays, live TCC revocation, larger text and system-wide reduced-motion/transparency settings remain unverified. |
+| Public release | Blocked pending separate signing, notarization, source/material delivery and publisher decisions. Review builds show the production feed as unconfigured. Editable PDF-to-Office reconstruction remains outside this milestone. |
 
-The packaged core reached input-idle in 835 ms with an 82,321,408-byte working set.
-During 8 real encodes, 24 wheel openings took 46.9 ms median and 69.6 ms maximum. Cancellation took 29.5 ms.
-The desktop driver’s working set went from 272,613,376 to 264,306,688 bytes. The installed Office coordinator
-verified a 615,290,304-byte signed Setup. Both local installed suites, including consent, relaunch and uninstall, passed 21/21.
+## Reproduction and evidence
 
-## Reproduce and inspect
+Run from the native Mac checkout. Below, evidence paths start under `artifacts/` and `V` means `verification/macos/da3a9ff8fd6d6524ebd04d80521dc09f49c3c519`. `APP` means the
+reviewed app path for the edition being exercised.
 
-From native PowerShell 7 at the root, run `./scripts/check-manifests.ps1`, `./scripts/check-docs.ps1 -SelfTest`
-and `./scripts/test.ps1 -Configuration Release`. The configured Office/owner-fixture run passed 20/20 with zero build warnings.
-`./scripts/test-desktop.ps1` exercises visible WPF windows. README gives both installed rehearsal commands.
-External Windows UI Automation verified all six Home buttons, the feedback actions and four named, keyboard-focusable Settings selectors in the packaged core. See `verification/rc-desktop/final-accessibility.json`.
-The following evidence paths are relative to `artifacts/`. Private inputs and document contents stay off CI.
+- `sh apps/macos/package.sh core` and `sh apps/macos/package.sh office` exited 0. See `macos/da3a9ff-core-package.log` and `macos/da3a9ff-office-package.log`.
+- `sh apps/macos/test-file-operations.sh --cross-volume` exited 0. See `macos-archive-tests/file-operations.log`. Rehearsals used disposable, separately mounted storage.
+- `"$APP/Contents/MacOS/Tabrilo" --desktop-check "$PWD/tests/fixtures/navigation.pdf" "$PWD/artifacts/$V/core-desktop"` exited 0. See `V/core-desktop/desktop.json` and native
+   window captures.
+- `sh apps/macos/test-finder.sh "$APP" --replace-test-clipboard` and `sh apps/macos/test-actions.sh "$APP" --replace-test-clipboard` exited 0. See
+   `macos-finder/run.0ZkVDIhO/desktop.log` and `macos/actions/run.l8kwJSdc/actions.json`.
+- `NativeActions "$APP" "$EVIDENCE" --measure-launch` exited 0 twice. See `V/launch-first/launch.json` and `V/launch-repeat/launch.json`. Launch to usable Home took 337 and
+   334 ms. Wheel opening took 0.63–3.43 ms during a batch. Cancellation returned in 24.2 ms with 1 completed and 15 cancelled. Resident memory went from 91,488,256 to
+   165,167,104 bytes during this run.
+- Each extracted app ran `--self-check tests/fixtures/navigation.pdf` with a system-only PATH. See `V/{core,office}-media/{receipt,independent}.json`. PDFium/pypdf and Pillow
+   decoded outputs independently.
+- Core ran `--editor-check` and a separate native receiver pasted the result. See `V/core-editor/{receipt,editor,independent}.json`. Both archive helpers decoded real
+   fixtures, see `macos-archive-tests/da3a9ff8fd6d6524ebd04d80521dc09f49c3c519/packaged-{core,office}.json`.
+- Office ran `--office-check tests/fixtures` before and after installed replacement. See `V/office-page-comparison/comparison.json` and `V/widget-desktop/appearance.json`.
+   Eight native images compared against Poppler and PDFium. AppKit raster tests covered both a generated note and a transparent form appearance, including rotation.
+- Installed rehearsals used `sh apps/macos/rehearse-update.sh "$APP" accept` for each edition and `sh apps/macos/test-edition-switch.sh "$CORE" "$OFFICE"`. Core
+   `macos/rehearsals/53728744-b542-44f8-8b5b-25e8d477c4e5`, Office `macos/rehearsals/75c8a760-b51b-436e-a25f-448a2b89294d`, and
+   `macos/edition-switch/4CCE793F-9A9B-4E32-AC0E-851077AD7AFF/result.json`.
+- All seven Core negative/interruption cases exited 0. See `macos/da3a9ff-core-{tampered,truncated,stale,wrong-os,wrong-arch,wrong-edition,cancel}.log` and
+   `macos/da3a9ff-office-tampered.log`. Rehearsal Accessibility/Input Monitoring were denied both before and after replacement. Continuity of granted permission is
+   unverified.
+- Source materials restore verified 157 archives. See `macos/office-source-materials.log`. The pinned native version check, documentation self-test, manifest/actionlint
+   checks and `git diff --check` exited 0.
+- Executable commit passed [Windows](https://github.com/KarabulutUmut/tabrilo/actions/runs/46170581227), [native
+   macOS](https://github.com/KarabulutUmut/tabrilo/actions/runs/46170581283) and [C# CodeQL](https://github.com/KarabulutUmut/tabrilo/actions/runs/46170581243). Final PR
+   checks are attached to the handoff commit.
 
-- `verification/surface-candidate-tests.log`, `verification/final-independent.json` and `verification/archive-stress.log` cover processing, source preservation and archive ownership.
-- `verification/windows-capabilities.json` maps all 37 command IDs to their formats, Windows dispatch paths, acceptance criteria and evidence.
-- `verification/rc-desktop/final-explorer.json`, `final-wheel-*.png`, `final-clipboard.json` and `independent-clipboard.log` in that directory record the packaged UI. `tests/20261127-182531-24768/` contains controls, themes, editors and load measurements.
-- `verification/final-office-update-ui.log` and `verification/final-core-update-ui.log` cover the isolated interactive Office and core upgrades. `verification/final-hosted-*.log` records clean-runner results.
-- [Installed package jobs](https://github.com/KarabulutUmut/tabrilo/actions/runs/46047580810) include the actual upgrade sizes. [Hosted accessibility](https://github.com/KarabulutUmut/tabrilo/actions/runs/46047563114) includes native captures.
-
-## Redistribution and external release gates
-
-Each payload includes 21 locked package/runtime records, native file hashes, 38 codec entries, upstream notices and exact source manifests.
-The Office cache holds all four matching release archives and 153 upstream external inputs, verified at 1,549,304,918 bytes total.
-The MSI inventory matched 19,423 Office files across 5,985 components, plus its administrative MSI. Ten alternative ARM64 CRT rows share x64 target names. The report indexes 236 headings in the shipped license at `materials/libreoffice-26.8.3.1/windows-components.json`.
-`scripts/restore-office-materials.ps1 -External` rebuilds the cache. The upstream build-input superset includes optional components.
-For Magick, every PE section matched the vendor DLL. The hosted replacement build loaded its re-linked DLL by verified SHA-256 and decoded HEIC. See `verification/final-relink-result/verification.json`.
-Both editions' eight qpdf CRT DLLs matched Microsoft's signed 14.51.36247.0 x64 redistributable byte-for-byte. See `materials/vc145/verification.json`. Distributor entitlement remains an owner decision.
-Office's nine x86 and ten x64 CRT DLLs also matched Microsoft's signed 14.44.35211.0 bundles byte-for-byte. Their MSI, CAB and individual file hashes are in `packaging/verification/windows-0.2.0.json`.
-Public promotion requires approved corresponding-source delivery, material clearance, a clean approved commit, publisher credentials, timestamping and signed edition-specific feeds.
-The 0.1.3 development channel needs manual migration. Local build, merge and production publication are independent.
-
-## Native Mac handoff
-
-The MacBook is an Apple M3 (Mac15,3) running macOS 26.6.2 build 25G83, arm64 without Rosetta, Swift 6.4.2 and SDK 27.2.
-The single built-in display is 1512 × 982 logical points at 2×. Other display arrangements require separate hardware.
-Review builds target macOS 15+ arm64. The deployment target alone does not establish desktop acceptance on every OS release.
+`macos/da3a9ff-installed-updates.json` indexes all 10 installed cases. The Office `independent-after.json` sits beside its consent and removal receipts.
+The local `V/review-packages.json` pairs both ZIP hashes with verified executables and installed test receipts.
 
 ## Next actions
 
-1. Verify the integrated Mac review packages, installed updates, native gestures and editors on the MacBook.
-2. Review the draft Mac PR and its hosted Windows and Mac checks.
-3. After functional acceptance, return to visual redesign. Public release requires separate material and signing decisions.
+1. Owner reviews the exact packages and the draft PR on the preferred desktop. The guide is at `~/Developer/Tabrilo-Owner-Guide.md`.
+2. On a suitable setup, test another display and live TCC revocation/granted update continuity. Optional standalone Core renderer verification requires an existing compatible
+   /Applications install. VoiceOver stays off unless the owner elects to revisit it.
+3. Revisit visual redesign after functional acceptance. Public distribution decisions remain separate.
