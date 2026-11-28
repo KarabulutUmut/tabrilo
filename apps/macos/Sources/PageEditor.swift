@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import PDFKit
 
 @MainActor
 final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
@@ -94,7 +95,7 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
                 let count: Int
                 if imageMode { _ = try MacExports.source(source); count = 1 }
                 else {
-                    count = try inputs.capture(source).checkedDocument().numberOfPages
+                    count = try inputs.capture(source).checkedDocument().pageCount
                 }
                 guard result.count+count <= 2000 else { throw FileProblem("Page selection exceeds 2,000.") }
                 result += (1...count).map { PageChoice(source:source,page:$0) }
@@ -148,8 +149,8 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         guard let input else { throw FileProblem("Missing private PDF input.") }
         defer { withExtendedLifetime(input) {} }
         try Task.checkCancellation()
-        guard let doc = CGPDFDocument(input.url as CFURL), let page = doc.page(at:p.page) else { throw FileProblem("Missing PDF page.") }
-        let geometry = try PDFWork.pageGeometry(page)
+        guard let doc = PDFDocument(url:input.url), let page = doc.page(at:p.page-1), let raw = page.pageRef else { throw FileProblem("Missing PDF page.") }
+        let geometry = try PDFWork.pageGeometry(raw)
         let longest = max(geometry.logical.width,geometry.logical.height)*geometry.userUnit
         let dpi = min(150,CGFloat(edge)*72/max(1,longest))
         let bitmap = try PDFWork.pageBitmap(page,dpi:dpi)

@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import CoreImage
+import PDFKit
 import CryptoKit
 import UniformTypeIdentifiers
 
@@ -29,6 +30,7 @@ func macSelfCheck(_ input: URL) throws {
     _ = try PDFWork.exportImages(fixture,destination:nil,pages:[2],dpi:72,jpg:true)
     let pdf = try MacExports.run("convert.pdf",urls:images,combined:dir)
     guard CGPDFDocument(pdf[0] as CFURL)?.numberOfPages == 3 else { throw FileProblem("Combined PDF validation failed.") }
+    try checkAnnotationPixels(fixture,folder:dir)
     try checkPageRasterScale(dir)
     try checkIndirectPDF(fixture,folder:dir)
     try checkPDFSnapshot(fixture, folder: dir)
@@ -196,7 +198,7 @@ private func checkPageRasterScale(_ folder: URL) throws {
     var letterBox = CGRect(x:0,y:0,width:612,height:792)
     guard let letterWriter = CGContext(letter as CFURL,mediaBox:&letterBox,nil) else { throw FileProblem("Cannot create Letter fixture.") }
     letterWriter.beginPDFPage(nil); letterWriter.fill(CGRect(x:4,y:4,width:8,height:8)); letterWriter.endPDFPage(); letterWriter.closePDF()
-    guard let letterDoc = CGPDFDocument(letter as CFURL), let letterPage = letterDoc.page(at:1) else { throw FileProblem("Cannot open Letter fixture.") }
+    guard let letterDoc = PDFDocument(url:letter), let letterPage = letterDoc.page(at:0) else { throw FileProblem("Cannot open Letter fixture.") }
     let letterBitmap = try PDFWork.pageBitmap(letterPage,dpi:150)
     guard letterBitmap.width == 1_275, letterBitmap.height == 1_650 else { throw FileProblem("Letter raster must be 1,275 by 1,650 pixels at 150 DPI.") }
     let details = try PDFWork.Inspection(template), ref = details.pages[0]
@@ -205,7 +207,15 @@ private func checkPageRasterScale(_ folder: URL) throws {
         page["/CropBox"] = [20,10,180,110]; page["/Rotate"] = rotate; page["/UserUnit"] = unit
         let name = "geometry-\(rotate)-\(unit)"
         let source = folder.appendingPathComponent(name+".pdf"), patch = folder.appendingPathComponent(name+".json")
-        try JSONSerialization.data(withJSONObject:["qpdf":[details.header,["obj:"+ref:["value":page]]]]).write(to:patch)
+        guard let lastID = details.header["maxobjectid"] as? Int else { throw FileProblem("Invalid fixture object count.") }
+        let annot = "\(lastID+1) 0 R", appearance = "\(lastID+2) 0 R"
+        page["/Annots"] = [annot]
+        let square: PDFWork.Object = ["/Type":"/Annot","/Subtype":"/Square","/Rect":[60,20,80,35],"/F":4,"/AP":["/N":appearance]]
+        let form: PDFWork.Object = ["/Type":"/XObject","/Subtype":"/Form","/BBox":[0,0,20,15],
+            "/Resources":["/ExtGState":["/fade":["/ca":0.5]]]]
+        let stream: PDFWork.Object = ["dict":form,"data":Data("/fade gs 0 0 1 rg 0 0 20 15 re f".utf8).base64EncodedString()]
+        let patchData: PDFWork.Object = ["obj:"+ref:["value":page],"obj:"+annot:["value":square],"obj:"+appearance:["stream":stream]]
+        try JSONSerialization.data(withJSONObject:["qpdf":[details.header,patchData]]).write(to:patch)
         _ = try MediaWork.invoke("qpdf/bin/qpdf",[template.path,"--update-from-json="+patch.path,source.path])
         for dpi in [36.0,72,150] {
             let output = try PDFWork.exportImages(source,destination:folder,pages:nil,dpi:dpi,jpg:false)
@@ -216,6 +226,12 @@ private func checkPageRasterScale(_ folder: URL) throws {
             // All four edges must coincide with the known mark, in top-left raster coordinates.
             let expected = rotate == 0 ? CGRect(x:20,y:60,width:10,height:20) : CGRect(x:20,y:20,width:20,height:10)
             let inner = CGRect(x:expected.minX*scale,y:expected.minY*scale,width:expected.width*scale,height:expected.height*scale)
+            let apCenter = rotate == 0 ? CGPoint(x:50,y:82.5) : CGPoint(x:17.5,y:50)
+            guard bitmap.bitsPerSample == 8, (3...4).contains(bitmap.samplesPerPixel) else { throw FileProblem("Unexpected PNG sample layout.") }
+            var sample = [Int](repeating:0,count:bitmap.samplesPerPixel)
+            bitmap.getPixel(&sample,atX:Int(apCenter.x*scale),y:Int(apCenter.y*scale))
+            guard (125...130).contains(sample[0]), (125...130).contains(sample[1]), sample[2] > 250
+            else { throw FileProblem("Annotation appearance missing, displaced or drawn twice.") }
             let x = Int(inner.midX), y = Int(inner.midY)
             func dark(_ x: Int, _ y: Int) -> Bool {
                 guard let color = bitmap.colorAt(x:x,y:y)?.usingColorSpace(.sRGB) else { return false }
@@ -230,4 +246,19 @@ private func checkPageRasterScale(_ folder: URL) throws {
             }
         }
     }
+}
+
+private func checkAnnotationPixels(_ source: URL, folder: URL) throws {
+    let pixels = try PDFWork.exportImages(source,destination:folder,pages:[1],dpi:72,jpg:false)
+    let rendered = pixels.appendingPathComponent("Page 0001.png")
+    guard let note = NSBitmapImageRep(data:try Data(contentsOf:rendered)) else { throw FileProblem("Cannot read the passive note fixture.") }
+    // The committed note has no AP: the renderer generates its icon. The exact
+    // artwork is OS-dependent. Require visible ink within the annotation's box.
+    var ink = 0
+    for y in 411..<455 {
+        for x in 35..<72 {
+            if let c = note.colorAt(x:x,y:y)?.usingColorSpace(.sRGB), min(c.redComponent,c.greenComponent,c.blueComponent) < 0.75 { ink += 1 }
+        }
+    }
+    guard ink > 8 else { throw FileProblem("The passive note disappeared from the rendered page.") }
 }

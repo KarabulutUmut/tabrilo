@@ -113,18 +113,31 @@ enum MacDesktopCheck {
                 try await Task.sleep(nanoseconds: 75_000_000)
                 try capture(home.panel, evidence.appendingPathComponent(["home","recent","jobs","settings"][page.rawValue] + ".png"))
             }
+            @MainActor func findPopup(_ label: String, in view: NSView) -> NSPopUpButton? {
+                if let popup = view as? NSPopUpButton, popup.accessibilityLabel() == label { return popup }
+                return view.subviews.lazy.compactMap { findPopup(label, in: $0) }.first
+            }
+            guard let host = home.panel.contentView, let quality = findPopup("Lossy JPEG quality", in: host) else { throw FileProblem("Missing JPEG quality control.") }
+            quality.selectItem(withTitle: "70")
+            _ = quality.sendAction(quality.action, to: quality.target)
+            try require(home.state.value.jpegQuality == 70, "JPEG quality preference did not apply.")
             for appearance in ["Light", "Dark", "System"] {
-                @MainActor func findAppearance(_ view: NSView) -> NSPopUpButton? {
-                    if let popup = view as? NSPopUpButton, popup.accessibilityLabel() == "Appearance" { return popup }
-                    return view.subviews.lazy.compactMap { findAppearance($0) }.first
-                }
-                guard let host = home.panel.contentView, let popup = findAppearance(host) else { throw FileProblem("Missing appearance control.") }
+                guard let popup = findPopup("Appearance", in: host) else { throw FileProblem("Missing appearance control.") }
                 popup.selectItem(withTitle: appearance)
                 _ = popup.sendAction(popup.action, to: popup.target)
                 try require(home.state.value.appearance == appearance, "Theme preference did not apply.")
                 try await Task.sleep(nanoseconds: 100_000_000)
                 if appearance != "System" { try capture(home.panel, evidence.appendingPathComponent("settings-" + appearance + ".png")) }
             }
+            let previousAppearance = home.panel.appearance
+            for (name, fileName) in [(NSAppearance.Name.accessibilityHighContrastAqua, "high-contrast-light"),
+                                     (.accessibilityHighContrastDarkAqua, "high-contrast-dark")] {
+                guard let appearance = NSAppearance(named: name) else { throw FileProblem("Missing AppKit contrast appearance.") }
+                home.panel.appearance = appearance
+                try await Task.sleep(nanoseconds: 100_000_000)
+                try capture(home.panel, evidence.appendingPathComponent(fileName + ".png"))
+            }
+            home.panel.appearance = previousAppearance
             let batch = try (0..<16).map { i -> URL in
                 let copy = dir.appendingPathComponent("Batch-\(i).png")
                 try fm.copyItem(at: pages[i % pages.count], to: copy)
@@ -150,6 +163,9 @@ enum MacDesktopCheck {
                 "os": ProcessInfo.processInfo.operatingSystemVersionString,
                 "sourceSHA256": digest.map { String(format: "%02x", $0) }.joined(),
                 "screens": NSScreen.screens.map { ["frame": NSStringFromRect($0.frame), "scale": String(Double($0.backingScaleFactor))] },
+                "nativeHighContrastAppearances": ["light", "dark"], "jpegQualityControl": home.state.value.jpegQuality,
+                "systemReduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                "systemReduceTransparency": NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
                 "partialBatch": result.summary, "renderedPages": pages.count, "output": result.outputs[0].path,
                 "batchCancellationMilliseconds": cancelTime, "batchAfterCancel": cancelled.summary,
                 "initialResidentBytes": initialMemory, "finalResidentBytes": memory(), "preferenceRecovery": "passed",

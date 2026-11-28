@@ -30,11 +30,11 @@ enum QRScan {
                 let input = try captured.capture(source)
                 defer { withExtendedLifetime(input) {} }
                 let doc = try input.checkedDocument()
-                let numbers = pages ?? Array(1...doc.numberOfPages)
+                let numbers = pages ?? Array(1...doc.pageCount)
                 guard numbers.count <= 500-scanned else { throw FileProblem("Choose up to 500 pages per scan.") }
                 for n in numbers {
                     try autoreleasepool {
-                        guard n >= 1, n <= doc.numberOfPages, let page = doc.page(at:n) else { throw FileProblem("Invalid page selection.") }
+                        guard n >= 1, n <= doc.pageCount, let page = doc.page(at:n-1) else { throw FileProblem("Invalid page selection.") }
                         try scan(PDFWork.pageBitmap(page,dpi:150),source:source,page:n)
                     }
                 }

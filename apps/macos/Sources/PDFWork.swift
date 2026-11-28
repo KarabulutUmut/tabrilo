@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import CoreGraphics
+import PDFKit
 import UniformTypeIdentifiers
 
 struct PageChoice: Hashable, Sendable {
@@ -62,11 +63,11 @@ enum PDFWork {
 
         deinit { _ = unlink(url.path) }
 
-        func checkedDocument() throws -> CGPDFDocument {
+        func checkedDocument() throws -> PDFDocument {
             let inspection = try Inspection(url)
             guard !inspection.interactive else { throw FileProblem("Active content or external resources are unsupported.") }
-            guard let document = CGPDFDocument(url as CFURL), !document.isEncrypted,
-                  document.numberOfPages == inspection.pages.count else { throw FileProblem("Choose an unencrypted PDF with up to 2,000 pages.") }
+            guard let document = PDFDocument(url:url), !document.isEncrypted,
+                  document.pageCount == inspection.pages.count else { throw FileProblem("Choose an unencrypted PDF with up to 2,000 pages.") }
             return document
         }
     }
@@ -207,8 +208,9 @@ enum PDFWork {
         return (logical,unit)
     }
 
-    static func pageBitmap(_ page: CGPDFPage, dpi: Double) throws -> CGImage {
-        let geometry = try pageGeometry(page)
+    static func pageBitmap(_ page: PDFPage, dpi: Double) throws -> CGImage {
+        guard let raw = page.pageRef else { throw FileProblem("Missing PDF page.") }
+        let geometry = try pageGeometry(raw)
         let scale = dpi * geometry.userUnit / 72
         func pixels(_ units: CGFloat) -> CGFloat {
             // Divide last so an integral result such as Letter at 150 DPI stays integral.
@@ -222,8 +224,17 @@ enum PDFWork {
         // Set physical scale explicitly and leave crop/rotation placement to Quartz.
         ctx.scaleBy(x:scale,y:scale)
         ctx.clip(to:geometry.logical)
-        ctx.concatenate(page.getDrawingTransform(.cropBox,rect:geometry.logical,rotate:0,preserveAspectRatio:true))
-        ctx.drawPDFPage(page)
+        var annotations: CGPDFArrayRef?
+        if let dictionary = raw.dictionary, CGPDFDictionaryGetArray(dictionary,"Annots",&annotations),
+           let annotations, CGPDFArrayGetCount(annotations) > 0 {
+            // PDFKit draws both page content and passive appearances, including
+            // generated note icons. Its page draw applies its own crop and rotation.
+            page.displaysAnnotations = true
+            page.draw(with:.cropBox,to:ctx)
+        } else {
+            ctx.concatenate(raw.getDrawingTransform(.cropBox,rect:geometry.logical,rotate:0,preserveAspectRatio:true))
+            ctx.drawPDFPage(raw)
+        }
         guard let bitmap = ctx.makeImage() else { throw FileProblem("Cannot render PDF page.") }
         return bitmap
     }
@@ -234,18 +245,18 @@ enum PDFWork {
         let input = try captured.capture(url)
         defer { withExtendedLifetime(input) {} }
         let doc = try input.checkedDocument()
-        let numbers = pages ?? Array(1...doc.numberOfPages), ext = jpg ? ".jpg" : ".png"
+        let numbers = pages ?? Array(1...doc.pageCount), ext = jpg ? ".jpg" : ".png"
         guard !numbers.isEmpty, numbers.count <= 2000, Set(numbers).count == numbers.count else { throw FileProblem("Choose distinct pages.") }
         let parent = destination ?? url.deletingLastPathComponent()
         return try MediaWork.staged(under:parent) { stage in
-            let group = doc.numberOfPages > 1 || numbers.count > 1
+            let group = doc.pageCount > 1 || numbers.count > 1
             let draft = stage.appendingPathComponent("output")
             if group { try FileManager.default.createDirectory(at:draft,withIntermediateDirectories:false) }
             var total = 0
             for n in numbers {
                 try autoreleasepool {
                     try Task.checkCancellation()
-                    guard n >= 1, n <= doc.numberOfPages, let page = doc.page(at:n) else { throw FileProblem("Invalid page number.") }
+                    guard n >= 1, n <= doc.pageCount, let page = doc.page(at:n-1) else { throw FileProblem("Invalid page number.") }
                     let bitmap = try pageBitmap(page,dpi:dpi)
                     total += bitmap.width * bitmap.height
                     guard total <= 1_000_000_000 else { throw FileProblem("Page images exceed a billion total pixels.") }
