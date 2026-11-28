@@ -1,0 +1,86 @@
+import AppKit
+import CryptoKit
+
+/// Invoked explicitly against a fresh fixture directory on an interactive Mac.
+@MainActor
+func runEditorCheck(_ directory: URL) -> Never {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    Task { @MainActor in
+        do {
+            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+            let source = directory.appendingPathComponent("Fixture.png")
+            try makeMediaFixture(source)
+            let digest = SHA256.hash(data:try Data(contentsOf:source))
+            var failure: Error?, exports = [URL]()
+            let accepted = NativeEditors.present("image.redact",urls:[source],destination:directory,submit:{ _,run in
+                let task = Task.detached { try run() }
+                Task { @MainActor in
+                    do { exports.append(contentsOf:try await task.value) } catch { failure = error }
+                }
+            },notify:{ failure = FileProblem($0) })
+            guard accepted, let window = NSApp.windows.first(where:{ $0.title.hasPrefix("Redact · Fixture.png") }), let content = window.contentView else { throw FileProblem("Redact did not open for the selected input.") }
+            @MainActor func views(_ view: NSView) -> [NSView] { [view]+view.subviews.flatMap(views) }
+            @MainActor func awaitCondition(_ check: ()->Bool) async throws {
+                for _ in 0..<200 {
+                    if let failure { throw failure }
+                    if check() { return }; try await Task.sleep(nanoseconds:25_000_000)
+                }
+                throw FileProblem("Timed out waiting for an editor control or result.")
+            }
+            @MainActor func click(_ title: String) throws {
+                guard let control = views(content).compactMap({$0 as? NSButton}).first(where:{$0.title == title}),control.isEnabled else { throw FileProblem("Missing "+title+" button.") }
+                control.performClick(nil)
+            }
+            try await awaitCondition { views(content).compactMap{$0 as? NSTextField}.contains{$0.stringValue == "100 × 80"} }
+            guard let canvas = views(content).first(where:{$0.accessibilityLabel() == "Image editing canvas"}),
+                  let zoom = views(content).compactMap({$0 as? NSPopUpButton}).first(where:{$0.accessibilityLabel() == "Canvas zoom"}) else { throw FileProblem("Cannot locate editor canvas or zoom.") }
+            zoom.selectItem(at:1); _ = zoom.sendAction(zoom.action,to:zoom.target)
+            @MainActor func draw(_ p: CGPoint, _ type: NSEvent.EventType) throws {
+                let rect = canvas.bounds, scale = min(rect.width/100,rect.height/80)*2
+                let pt = CGPoint(x:rect.midX+(p.x-0.5)*100*scale,y:rect.midY+(p.y-0.5)*80*scale)
+                let windowPoint = canvas.convert(pt,to:nil)
+                guard let event = NSEvent.mouseEvent(with:type,location:windowPoint,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                    windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else { throw FileProblem("Cannot create pointer event.") }
+                switch type {
+                case .leftMouseDown: canvas.mouseDown(with:event)
+                case .leftMouseDragged: canvas.mouseDragged(with:event)
+                default: canvas.mouseUp(with:event)
+                }
+            }
+            // The region lies fully inside the 2× viewport. Use numeric controls to
+            // set exact pixel boundaries after verifying the zoomed drag and undo.
+            try draw(CGPoint(x:0.35,y:0.35),.leftMouseDown); try draw(CGPoint(x:0.55,y:0.60),.leftMouseDragged)
+            try draw(CGPoint(x:0.55,y:0.60),.leftMouseUp); try click("Undo"); try click("Redo")
+            guard let tool = views(content).compactMap({$0 as? NSPopUpButton}).first(where:{$0.accessibilityLabel() == "Tool"}) else { throw FileProblem("Tool picker missing.") }
+            tool.selectItem(withTitle:"Select"); _ = tool.sendAction(tool.action,to:tool.target)
+            try draw(CGPoint(x:0.45,y:0.45),.leftMouseDown); try draw(CGPoint(x:0.45,y:0.45),.leftMouseUp)
+            let fields = views(content).compactMap{$0 as? NSTextField}
+            for (name,value) in [("X",20),("Y",20),("Region width",40),("Region height",40)] {
+                guard let field = fields.first(where:{$0.isEditable && $0.accessibilityLabel() == name}) else { throw FileProblem("Missing numeric field "+name) }
+                field.integerValue = value
+            }
+            try click("Apply region"); zoom.selectItem(at:0); _ = zoom.sendAction(zoom.action,to:zoom.target)
+            guard let compare = views(content).compactMap({$0 as? NSSegmentedControl}).first else { throw FileProblem("Missing comparison switch.") }
+            compare.selectedSegment = 1; _ = compare.sendAction(compare.action,to:compare.target)
+            try await Task.sleep(nanoseconds:250_000_000)
+            guard let capture = content.bitmapImageRepForCachingDisplay(in:content.bounds) else { throw FileProblem("Cannot capture editor.") }
+            content.displayIfNeeded(); content.cacheDisplay(in:content.bounds,to:capture)
+            try capture.representation(using:.png,properties:[:])?.write(to:directory.appendingPathComponent("redact-window.png"),options:.withoutOverwriting)
+            try click("Save copy"); try await awaitCondition { exports.count == 1 }
+            let board = NSPasteboard.general, changeCount = board.changeCount
+            try click("Copy Result"); try await awaitCondition { board.changeCount != changeCount && board.types?.contains(.png) == true }
+            guard SHA256.hash(data:try Data(contentsOf:source)) == digest else { throw FileProblem("Editor changed source.") }
+            let receipt: [String:Any] = ["sourceSHA256":digest.map{String(format:"%02x",$0)}.joined(),
+                "sourceRevision":Bundle.main.infoDictionary?["TabriloSourceRevision"] ?? "development harness",
+                "edition":Bundle.main.infoDictionary?["TabriloEdition"] ?? "development harness",
+                "window":window.title,"published":exports[0].lastPathComponent,"copyPasteboardType":"public.png",
+                "checks":["2× canvas drag","undo","redo","selection","numeric bounds","result preview","save","copy"]]
+            try JSONSerialization.data(withJSONObject:receipt,options:[.prettyPrinted,.sortedKeys]).write(to:directory.appendingPathComponent("editor.json"))
+            print("Visible editor controls, Save and Copy Result passed."); exit(0)
+        } catch { FileHandle.standardError.write(Data((error.localizedDescription+"\n").utf8)); exit(1) }
+    }
+    app.run()
+    exit(1)
+}
+

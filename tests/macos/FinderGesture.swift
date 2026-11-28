@@ -1,0 +1,360 @@
+import AppKit
+import ApplicationServices
+import CryptoKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+struct Check: LocalizedError {
+    let message: String
+    init(_ text: String) { message = text }
+    var errorDescription: String? { message }
+}
+func require(_ value: @autoclosure () throws -> Bool, _ text: String) throws {
+    guard try value() else { throw Check(text) }
+}
+func wait<T>(_ name: String, seconds: Double = 4, _ action: () -> T?) throws -> T {
+    let until = Date().addingTimeInterval(seconds)
+    repeat {
+        if let result = action() { return result }
+        Thread.sleep(forTimeInterval: 0.04)
+    } while Date() < until
+    throw Check("Timed out waiting for \(name).")
+}
+func ax(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(el, name as CFString, &value) == .success else { return nil }
+    return value
+}
+func elements(_ el: AXUIElement, _ name: String) -> [AXUIElement] { ax(el, name) as? [AXUIElement] ?? [] }
+func visit(_ el: AXUIElement, depth: Int = 0, test: (AXUIElement) -> Bool) -> AXUIElement? {
+    if test(el) { return el }
+    if depth < 12 {
+        for child in elements(el, kAXChildrenAttribute) {
+            if let found = visit(child, depth: depth + 1, test: test) { return found }
+        }
+    }
+    return nil
+}
+func frame(_ element: AXUIElement) -> CGRect? {
+    guard let p = ax(element, kAXPositionAttribute), let s = ax(element, kAXSizeAttribute),
+          CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
+    var point = CGPoint.zero, size = CGSize.zero
+    guard AXValueGetValue(p as! AXValue, .cgPoint, &point), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+    return CGRect(origin: point, size: size)
+}
+func taskWindow(_ app: AXUIElement, _ name: String) -> AXUIElement? {
+    elements(app, kAXWindowsAttribute).first { (ax($0, kAXTitleAttribute) as? String) == name }
+}
+func run(_ executable: String, _ arguments: [String]) throws {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: executable)
+    p.arguments = arguments
+    try p.run()
+    p.waitUntilExit()
+    try require(p.terminationStatus == 0, executable + " exited \(p.terminationStatus)")
+}
+func names(_ url: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: url.path).filter { $0 != ".DS_Store" }.sorted()
+}
+func sha(_ url: URL) throws -> String { SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined() }
+func makePNG(_ url: URL) throws {
+    let color = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(data: nil, width: 100, height: 70, bitsPerComponent: 8, bytesPerRow: 400,
+                        space: color, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(red: 0.1, green: 0.4, blue: 0.7, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 70))
+    let output = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(output, ctx.makeImage()!, nil)
+    try require(CGImageDestinationFinalize(output), "PNG fixture")
+}
+
+struct WheelWindow {
+    let number: Int
+    let bounds: CGRect
+}
+func activeWheel(_ pid: pid_t) -> WheelWindow? {
+    let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
+    for row in rows where row[kCGWindowOwnerPID as String] as? Int == Int(pid) {
+        guard let value = row[kCGWindowBounds as String] as? [String: Any],
+              let bounds = CGRect(dictionaryRepresentation: value as CFDictionary),
+              abs(bounds.width - 328) < 2, abs(bounds.height - 328) < 2,
+              let alpha = row[kCGWindowAlpha as String] as? Double, alpha > 0.5,
+              let number = row[kCGWindowNumber as String] as? Int else { continue }
+        return WheelWindow(number: number, bounds: bounds)
+    }
+    return nil
+}
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let fm = FileManager.default
+let args = CommandLine.arguments
+guard args.count == 3 else { exit(2) }
+let app = URL(fileURLWithPath: args[1]), runDir = URL(fileURLWithPath: args[2], isDirectory: true)
+let fixture = runDir.appendingPathComponent("Source-" + runDir.lastPathComponent, isDirectory: true)
+let receiving = runDir.appendingPathComponent("Receiving-" + runDir.lastPathComponent, isDirectory: true)
+let input = fixture.appendingPathComponent("sample.png"), child = fixture.appendingPathComponent("Folder sample", isDirectory: true)
+let appState = runDir.appendingPathComponent("state", isDirectory: true)
+var createdWindows: [AXUIElement] = []
+var restoredWindows: [(AXUIElement, CGRect)] = []
+let width = Int(CGDisplayBounds(CGMainDisplayID()).width), height = Int(CGDisplayBounds(CGMainDisplayID()).height)
+let cgSource = CGEventSource(stateID: .hidSystemState)!
+let owner = Process()
+var isDown = false, modifier: CGEventFlags = [], point = CGPoint.zero
+let oldPoint = CGEvent(source: nil)?.location
+func mouse(_ type: CGEventType, _ at: CGPoint) {
+    point = at
+    let event = CGEvent(mouseEventSource: cgSource, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
+    event.flags = modifier
+    event.setIntegerValueField(.mouseEventClickState, value: 1)
+    event.post(tap: .cghidEventTap)
+    if type == .leftMouseDown { isDown = true }
+    if type == .leftMouseUp { isDown = false }
+}
+func travel(_ destination: CGPoint, steps: Int = 10) {
+    let start = point
+    for n in 1...steps {
+        let t = Double(n) / Double(steps)
+        mouse(isDown ? .leftMouseDragged : .mouseMoved,
+              CGPoint(x: start.x + t * (destination.x - start.x), y: start.y + t * (destination.y - start.y)))
+        usleep(23000)
+    }
+}
+func key(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, change: Bool = false) {
+    let event = CGEvent(keyboardEventSource: cgSource, virtualKey: code, keyDown: down)!
+    if change { event.type = .flagsChanged }
+    event.flags = flags
+    event.post(tap: .cghidEventTap)
+}
+func tapMode(_ code: CGKeyCode, flag: CGEventFlags) {
+    modifier = flag
+    key(code, down: true, flags: flag, change: true)
+    usleep(150000)
+    mouse(.leftMouseDragged, CGPoint(x: point.x + 1, y: point.y))
+    usleep(75000)
+    modifier = []
+    key(code, down: false, flags: [], change: true)
+    usleep(50000)
+}
+func setFrame(_ window: AXUIElement, _ rect: CGRect) throws {
+    var point = rect.origin, size = rect.size
+    let pos = AXValueCreate(.cgPoint, &point)!, dimensions = AXValueCreate(.cgSize, &size)!
+    try require(AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, pos) == .success &&
+                AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions) == .success, "Position test Finder window")
+}
+
+func finder(_ action: String) throws {
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { throw Check("Finder unavailable") }
+    let root = AXUIElementCreateApplication(app.processIdentifier)
+    func raise(_ folder: URL) throws -> AXUIElement {
+        let window = try wait("fixture Finder window") { taskWindow(root, folder.lastPathComponent) }
+        _ = app.activate(options: [.activateAllWindows])
+        try require(AXUIElementPerformAction(window, kAXRaiseAction as CFString) == .success, "Raise test Finder window")
+        _ = try wait("fixture Finder focus") {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                  let focused = ax(root, kAXFocusedWindowAttribute),
+                  ax(focused as! AXUIElement, kAXTitleAttribute) as? String == folder.lastPathComponent else { return nil as Bool? }
+            return true
+        }
+        return window
+    }
+    switch action {
+    case "open":
+        let originals = elements(root, kAXWindowsAttribute).compactMap { el in frame(el).map { (el, $0) } }
+        let division = Double(width) * 0.42
+        for (folder, rect) in [(fixture, CGRect(x: 10, y: 65, width: division - 10, height: Double(height) - 140)),
+                               (receiving, CGRect(x: division + 2, y: 65, width: Double(width) - division - 12, height: Double(height) - 140))] {
+            try require(NSWorkspace.shared.open(folder), "Open synthetic Finder folder")
+            let win = try raise(folder)
+            if let old = originals.first(where: { CFEqual($0.0, win) }) { restoredWindows.append(old) }
+            else { createdWindows.append(win) }
+            try setFrame(win, rect)
+            key(55, down: true, flags: .maskCommand, change: true)
+            key(18, down: true, flags: .maskCommand); key(18, down: false, flags: .maskCommand)
+            key(55, down: false, flags: [], change: true)
+            usleep(250000)
+        }
+        try require(taskWindow(root, fixture.lastPathComponent) != nil && taskWindow(root, receiving.lastPathComponent) != nil,
+                    "Open Source and Receiving in separate Finder windows to run the drag test.")
+    case "select", "select-both":
+        NSWorkspace.shared.activateFileViewerSelecting(action == "select" ? [input] : [input, child])
+        _ = try raise(fixture)
+        usleep(180000)
+    case "receive": _ = try raise(receiving)
+    case "close":
+        for window in createdWindows {
+            guard let title = ax(window, kAXTitleAttribute) as? String,
+                  [fixture.lastPathComponent, receiving.lastPathComponent].contains(title),
+                  let button = ax(window, kAXCloseButtonAttribute) else { continue }
+            _ = AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+        }
+        for (window, rect) in restoredWindows { try? setFrame(window, rect) }
+    default: throw Check("Invalid Finder setup action")
+    }
+}
+func icon(_ finderAX: AXUIElement) throws -> CGPoint {
+    let sourceWindow = try wait("fixture Finder source window") { taskWindow(finderAX, fixture.lastPathComponent) }
+    let node = try wait("fixture icon") {
+        visit(sourceWindow) { element in
+            let title = ax(element, kAXTitleAttribute) as? String
+            let desc = ax(element, kAXDescriptionAttribute) as? String
+            let displayed = ax(element, kAXValueAttribute) as? String
+            let url = ax(element, kAXURLAttribute) as? URL
+            return (title == "sample.png" || title == "sample" || displayed == "sample.png" ||
+                    desc == "sample.png" || url?.standardizedFileURL == input.standardizedFileURL) && (frame(element)?.height ?? 0) > 5
+        }
+    }
+    let rect = frame(node)!
+    return CGPoint(x: rect.midX, y: rect.minY + min(25, rect.height / 2))
+}
+func confirmWheelMode(_ pid: pid_t, _ mode: String) throws {
+    let appAX = AXUIElementCreateApplication(pid)
+    _ = try wait(mode + " accessible sector group", seconds: 1.5) {
+        elements(appAX, kAXWindowsAttribute).compactMap { window in
+            visit(window) { el in
+                [kAXDescriptionAttribute, kAXTitleAttribute].contains { (ax(el, $0) as? String) == mode }
+            }
+        }.first
+    }
+}
+func pasteReferences(_ finderAX: AXUIElement) throws {
+    let paths = (NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+    try require(Set(paths.map { $0.standardizedFileURL.path }) == Set([input.path, child.path]), "Native clipboard must contain exactly the two test references")
+    try finder("receive")
+    let focused = ax(finderAX, kAXFocusedWindowAttribute)
+    try require(focused != nil && (ax(focused as! AXUIElement, kAXTitleAttribute) as? String) == receiving.lastPathComponent,
+                "Refusing to paste outside the disposable Finder destination")
+    key(55, down: true, flags: .maskCommand, change: true)
+    key(9, down: true, flags: .maskCommand)
+    key(9, down: false, flags: .maskCommand)
+    key(55, down: false, flags: [], change: true)
+    _ = try wait("Finder paste of file and folder") { (try? names(receiving)) == ["Folder sample", "sample.png"] ? true : nil }
+    try require(try sha(receiving.appendingPathComponent("sample.png")) == sha(input), "Finder pasted file hash")
+    try require(try Data(contentsOf: receiving.appendingPathComponent("Folder sample/note")) == Data("shelf fixture".utf8), "Finder pasted folder content")
+}
+
+func test() throws {
+    guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), let finderApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+        throw Check("Allow Accessibility for the test driver, then retry.")
+    }
+    let finderAX = AXUIElementCreateApplication(finderApp.processIdentifier)
+    try fm.createDirectory(at: child, withIntermediateDirectories: true)
+    try Data("shelf fixture".utf8).write(to: child.appendingPathComponent("note"))
+    try fm.createDirectory(at: receiving, withIntermediateDirectories: false)
+    try makePNG(input)
+    let hash = try sha(input)
+    let executable = app.appendingPathComponent("Contents/MacOS/Tabrilo")
+    print("App \(app.path) executable SHA-256 \(try sha(executable))")
+    print("Generated mouse/key events; Finder is the native drag source. Main display \(width) × \(height) points. Source SHA-256 \(hash).")
+    owner.executableURL = executable
+    owner.arguments = ["--isolated-state", appState.path]
+    try owner.run()
+    defer { if owner.isRunning { NSRunningApplication(processIdentifier: owner.processIdentifier)?.terminate() } }
+    let appAX = AXUIElementCreateApplication(owner.processIdentifier)
+    let home = try wait("Home window", seconds: 8) {
+        elements(appAX, kAXWindowsAttribute).first { (ax($0, kAXTitleAttribute) as? String)?.hasPrefix("Tabrilo") == true &&
+            ax($0, kAXCloseButtonAttribute) != nil }
+    }
+    defer { try? finder("close") }
+    try finder("open")
+    defer {
+        if isDown {
+            key(53, down: true, flags: []); key(53, down: false, flags: [])
+            usleep(200000); mouse(.leftMouseUp, point)
+        }
+        if let oldPoint { mouse(.mouseMoved, oldPoint) }
+    }
+    let destinationWindow = try wait("fixture receiving window") { taskWindow(finderAX, receiving.lastPathComponent) }
+    let target = frame(destinationWindow)!
+    let anchor = CGPoint(x: target.midX - 30, y: target.midY)
+    let outside = CGPoint(x: target.maxX - 55, y: target.midY + 115)
+    func start(_ both: Bool = false) throws {
+        try finder(both ? "select-both" : "select")
+        try require(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder", "Finder must own the foreground")
+        let at = try icon(finderAX)
+        mouse(.mouseMoved, at); usleep(80000); mouse(.leftMouseDown, at); usleep(120000)
+        travel(CGPoint(x: at.x + 26, y: at.y + 6), steps: 6)
+        usleep(180000)
+        travel(anchor, steps: 15)
+    }
+    // First prove this exact receiver accepts a Finder drop when no wheel acquired it.
+    try start()
+    mouse(.leftMouseUp, anchor)
+    _ = try wait("ordinary Finder drop") { fm.fileExists(atPath: receiving.appendingPathComponent("sample.png").path) ? true : nil }
+    try require(try sha(receiving.appendingPathComponent("sample.png")) == hash, "Ordinary Finder file hash")
+    if fm.fileExists(atPath: input.path) { try fm.removeItem(at: receiving.appendingPathComponent("sample.png")) }
+    else { try fm.moveItem(at: receiving.appendingPathComponent("sample.png"), to: input) }
+    usleep(350000)
+    print("Ordinary Finder drop reached Receiving.")
+    for background in [false, true] {
+        if background {
+            guard let close = ax(home, kAXCloseButtonAttribute) else { throw Check("Missing Home close button") }
+            try require(AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString) == .success, "Home close")
+            usleep(250000)
+            try require(owner.isRunning, "Background mode must keep Tabrilo available")
+        }
+        for scenario in ["outside", "center", "gap", "escape", "return"] {
+            try start()
+            tapMode(56, flag: .maskShift)
+            for step in 1...4 {
+                mouse(.leftMouseDragged, CGPoint(x: anchor.x + Double(step), y: anchor.y))
+                usleep(50000)
+            }
+            let window = try wait("acquired Finder wheel") { activeWheel(owner.processIdentifier) }
+            let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+            if scenario == "outside" {
+                try confirmWheelMode(owner.processIdentifier, "Convert")
+                tapMode(59, flag: .maskControl); try confirmWheelMode(owner.processIdentifier, "Tools")
+                tapMode(58, flag: .maskAlternate); try confirmWheelMode(owner.processIdentifier, "Actions")
+                tapMode(56, flag: .maskShift); try confirmWheelMode(owner.processIdentifier, "Convert")
+                try require(activeWheel(owner.processIdentifier)?.bounds == window.bounds, "Wheel moved during mode switch")
+                if !background && CGPreflightScreenCaptureAccess() {
+                    try run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(window.number), runDir.appendingPathComponent("finder-wheel.png").path])
+                }
+            }
+            let valid = CGPoint(x: center.x, y: center.y - 105)
+            let release: CGPoint
+            switch scenario {
+            case "outside": release = outside
+            case "center": release = center
+            case "gap": release = CGPoint(x: center.x + 110, y: center.y)
+            case "escape":
+                travel(valid)
+                key(53, down: true, flags: []); usleep(60000); key(53, down: false, flags: [])
+                travel(outside)
+                release = outside
+            default:
+                travel(outside); usleep(100000); release = valid
+            }
+            travel(release); usleep(130000); mouse(.leftMouseUp, release)
+            _ = try wait("wheel dismissal") { activeWheel(owner.processIdentifier) == nil ? true : nil }
+            usleep(350000)
+            if scenario == "return" {
+                _ = try wait("one adjacent JPG") { (try? names(fixture).filter { $0.hasSuffix(".jpg") }.count) == 1 ? true : nil }
+                let jpg = try names(fixture).first { $0.hasSuffix(".jpg") }!
+                let file = fixture.appendingPathComponent(jpg)
+                guard let image = CGImageSourceCreateWithURL(file as CFURL, nil), let decoded = CGImageSourceCreateImageAtIndex(image, 0, nil),
+                      CGImageSourceGetType(image) as String? == UTType.jpeg.identifier, decoded.width == 100, decoded.height == 70 else {
+                    throw Check("Invalid adjacent JPEG")
+                }
+                try fm.moveItem(at: file, to: runDir.appendingPathComponent(background ? "background.jpg" : "home.jpg"))
+            }
+            try require(try sha(input) == hash && names(receiving).isEmpty && names(fixture) == ["Folder sample", "sample.png"],
+                        "Unexpected Finder publish, source modification or underlying transfer in " + scenario)
+            print("\(background ? "Background" : "Home") \(scenario): source hash retained, Receiving empty.")
+        }
+    }
+    // The owner's explicit clipboard acceptance uses only these disposable references.
+    try start(true)
+    tapMode(58, flag: .maskAlternate)
+    mouse(.leftMouseDragged, CGPoint(x: anchor.x + 3, y: anchor.y))
+    let actions = try wait("Actions wheel") { activeWheel(owner.processIdentifier) }
+    let copy = CGPoint(x: actions.bounds.midX + 94, y: actions.bounds.midY + 54)
+    travel(copy); mouse(.leftMouseUp, copy); usleep(250000)
+    try pasteReferences(finderAX)
+    print("Finder pasted the exact file and folder references. File hash and folder contents matched.")
+}
+do { try test() } catch {
+    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    exit(1)
+}

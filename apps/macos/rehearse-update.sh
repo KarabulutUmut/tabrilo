@@ -1,0 +1,146 @@
+#!/bin/sh
+# Re-sign two copies of a review build as disposable old/new test identities.
+# The Ed25519 seed never enters the bundle, feed directory, arguments or logs.
+set -eu
+umask 077
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$root"
+source_app=${1:?Pass the absolute path to a review Tabrilo.app}
+scenario=${2:-accept}
+case "$scenario" in accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
+edition=$(plutil -extract TabriloEdition raw -o - "$source_app/Contents/Info.plist")
+case "$edition" in core|office) ;; *) exit 2;; esac
+codesign --verify --deep --strict "$source_app"
+run=$(uuidgen | tr '[:upper:]' '[:lower:]')
+id="com.karabulutumut.tabrilo.rehearsal.$edition.$run"
+channel="rehearsal-$edition-arm64"
+work=$(mktemp -d "${TMPDIR:-/tmp}/tabrilo-update.XXXXXXXX")
+evidence="$root/artifacts/macos/rehearsals/$run"
+mkdir -p "$evidence" "$work/feed" "$work/keys" "$work/new"
+destination="$HOME/Applications/Tabrilo Rehearsals/$run"
+mkdir -p "$destination"
+state="$HOME/Library/Application Support/$id"
+mkdir "$state"
+server=
+cleanup() {
+    if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
+    if [ -x "$work/consent" ]; then "$work/consent" "$id" quit cleanup >/dev/null 2>&1 || true; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+printf 'Rehearsal %s, %s\nInstallation %s\nEvidence %s\n' "$edition" "$scenario" "$destination" "$evidence"
+xcrun swiftc apps/macos/Tests/RehearsalKey.swift -o "$work/keygen"
+"$work/keygen" "$work/keys"
+xcrun swiftc apps/macos/Tests/UpdateConsent.swift -o "$work/consent"
+sh apps/macos/restore-runtime.sh sparkle "$work/sparkle"
+sign="$work/sparkle/bin/sign_update"
+# Port zero reserves an unused loopback port atomically. Serve only this
+# operation's public appcast and archive directory.
+python3 -I -u - "$work/feed" "$scenario" >"$work/server.log" 2>&1 <<'PY' &
+import functools, http.server, os, sys, time
+class Feed(http.server.SimpleHTTPRequestHandler):
+    def list_directory(self, path):
+        self.send_error(404)
+    def copyfile(self, source, output):
+        while data := source.read(131072):
+            output.write(data)
+            if sys.argv[2] == 'cancel':
+                time.sleep(.025)
+server = http.server.ThreadingHTTPServer(('127.0.0.1',0), functools.partial(Feed,directory=sys.argv[1]))
+print(server.server_port, flush=True)
+server.serve_forever()
+PY
+server=$!
+for attempt in 1 2 3 4 5; do [ -s "$work/server.log" ] && break; sleep 1; done
+port=$(head -1 "$work/server.log")
+case "$port" in ''|*[!0-9]*) exit 1;; esac
+base="http://127.0.0.1:$port"
+old=10001
+new=10002
+set_identity() {
+    app=$1; build=$2; version=$3
+    p="$app/Contents/Info.plist"
+    plutil -replace CFBundleIdentifier -string "$id" "$p"
+    plutil -replace CFBundleVersion -string "$build" "$p"
+    plutil -replace CFBundleShortVersionString -string "$version" "$p"
+    plutil -replace TabriloChannel -string rehearsal "$p"
+    plutil -insert SUFeedURL -string "$base/feed.xml" "$p"
+    plutil -insert SUPublicEDKey -string "$(cat "$work/keys/public")" "$p"
+    plutil -insert NSAppTransportSecurity -dictionary "$p"
+    plutil -insert NSAppTransportSecurity.NSAllowsLocalNetworking -bool YES "$p"
+    worker="$app/Contents/Helpers/OfficeWorker.app"
+    plutil -replace CFBundleIdentifier -string "$id.office-worker" "$worker/Contents/Info.plist"
+    codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
+    printf '%s\n' "$build" > "$app/Contents/Resources/rehearsal-build"
+    codesign --force --sign - "$app"
+    codesign --verify --deep --strict "$app"
+}
+ditto "$source_app" "$destination/Tabrilo.app"
+set_identity "$destination/Tabrilo.app" "$old" 0.1.99
+ditto "$source_app" "$work/new/Tabrilo.app"
+set_identity "$work/new/Tabrilo.app" "$new" 0.2.0
+testbin="$destination/Tabrilo.app/Contents/MacOS/Tabrilo"
+env PATH=/usr/bin:/bin "$testbin" --rehearsal-permissions > "$evidence/permissions-before.txt"
+env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/before" > "$evidence/office-before.txt"
+printf '%s\n' 'Synthetic preserved export.' > "$destination/export.txt"
+jq -n --arg path "$destination/export.txt" '{version:2,appearance:"Dark",useTray:true,keepHistory:true,checkUpdatesOnStartup:false,recent:[{operation:"convert.pdf",path:$path,created:"2026-01-01T00:00:00Z"}]}' > "$state/preferences.json"
+expected=$(shasum -a 256 "$destination/export.txt")
+archive="Tabrilo-$channel-$new.zip"
+ditto -c -k --sequesterRsrc --keepParent "$work/new/Tabrilo.app" "$work/feed/$archive"
+attributes=$("$sign" --ed-key-file "$work/keys/test-seed" "$work/feed/$archive")
+item_channel="$channel"
+item_version="$new"
+minimum_os=15.0
+case "$scenario" in
+    tampered) printf 'tampered' >> "$work/feed/$archive";;
+    truncated) /usr/bin/truncate -s 1048576 "$work/feed/$archive";;
+    wrong-edition) if [ "$edition" = core ]; then item_channel=rehearsal-office-arm64; else item_channel=rehearsal-core-arm64; fi;;
+    wrong-arch) item_channel="rehearsal-$edition-x86_64";;
+    wrong-os) minimum_os=99.0;;
+    stale) item_version="$old";;
+esac
+cat > "$work/feed/feed.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+<title>Isolated Tabrilo native update</title><item><title>Tabrilo $edition 0.2.0</title>
+<sparkle:version>$item_version</sparkle:version><sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+<sparkle:channel>$item_channel</sparkle:channel><sparkle:minimumSystemVersion>$minimum_os</sparkle:minimumSystemVersion>
+<enclosure url="$base/$archive" $attributes type="application/octet-stream"/></item></channel></rss>
+XML
+"$sign" --ed-key-file "$work/keys/test-seed" "$work/feed/feed.xml"
+"$sign" --verify --ed-key-file "$work/keys/test-seed" "$work/feed/feed.xml"
+cp "$work/feed/feed.xml" "$evidence/"
+open -n "$destination/Tabrilo.app" --args --check-update
+expected_ui=reject
+case "$scenario" in accept|cancel) expected_ui=$scenario;; stale|wrong-edition|wrong-arch|wrong-os) expected_ui=current;; esac
+if ! "$work/consent" "$id" "$new" "$expected_ui" > "$evidence/consent.txt"; then
+    cat "$evidence/consent.txt"; exit 1
+fi
+cat "$evidence/consent.txt"
+actual=$(plutil -extract CFBundleVersion raw -o - "$destination/Tabrilo.app/Contents/Info.plist")
+if [ "$scenario" = cancel ]; then
+    [ "$actual" = "$old" ]
+    [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
+    printf '%s\n' "Cancelled transfer left build $old installed." > "$evidence/interruption.txt"
+    "$work/consent" "$id" quit cleanup
+    open -n "$destination/Tabrilo.app" --args --check-update
+    "$work/consent" "$id" "$new" accept > "$evidence/retry-consent.txt"
+    actual=$(plutil -extract CFBundleVersion raw -o - "$destination/Tabrilo.app/Contents/Info.plist")
+fi
+case "$scenario" in accept|cancel) [ "$actual" = "$new" ];; *) [ "$actual" = "$old" ];; esac
+[ "$(cat "$destination/Tabrilo.app/Contents/Resources/rehearsal-build")" = "$actual" ]
+[ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
+jq -e --arg path "$destination/export.txt" '.appearance=="Dark" and any(.recent[]; .path==$path)' "$state/preferences.json" >/dev/null
+env PATH=/usr/bin:/bin "$testbin" --rehearsal-permissions > "$evidence/permissions-after.txt"
+env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
+codesign --verify --deep --strict "$destination/Tabrilo.app"
+jq -n --arg id "$id" --arg edition "$edition" --arg scenario "$scenario" --arg build "$actual" --arg install "$destination" \
+  --arg source "$(plutil -extract TabriloSourceRevision raw -o - "$source_app/Contents/Info.plist")" \
+  '{id:$id,edition:$edition,scenario:$scenario,installedBuild:$build,install:$install,source:$source}' > "$evidence/result.json"
+# Remove only this run's verified app and retain the synthetic state/exports.
+"$work/consent" "$id" quit cleanup
+[ "$(plutil -extract CFBundleIdentifier raw -o - "$destination/Tabrilo.app/Contents/Info.plist")" = "$id" ]
+rm -rf "$destination/Tabrilo.app"
+[ -s "$state/preferences.json" ] && [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
+printf '%s\n' "Isolated removal preserved state and export." > "$evidence/removal.txt"
+cat "$evidence/result.json"

@@ -1,13 +1,83 @@
 #!/bin/sh
 set -eu
-if [ "$(uname -s)" != "Darwin" ]; then
-    printf '%s\n' 'Build the AppKit foundation on macOS.' >&2
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export MACOSX_DEPLOYMENT_TARGET=15.0
+[ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || { echo "Build on a native Apple Silicon Mac." >&2; exit 1; }
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$root"
+edition=${1:-core}
+case "$edition" in core|office) ;; *) echo "Choose core or office." >&2; exit 2;; esac
+default="$root/artifacts/macos"
+[ "$edition" = core ] || default="$root/artifacts/macos/office"
+dest=${2:-$default}
+mkdir -p "$dest"
+dest=$(cd "$dest" && pwd -P)
+work=$(mktemp -d "$dest/build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+bundle="$work/Tabrilo.app"
+contents="$bundle/Contents"
+worker="$contents/Helpers/OfficeWorker.app"
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/licenses" "$worker/Contents/MacOS"
+sh apps/macos/restore-runtime.sh sparkle "$work/sparkle"
+ditto "$work/sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
+cp "$work/sparkle/LICENSE" "$contents/Resources/licenses/Sparkle-LICENSE.txt"
+sh apps/macos/restore-archive.sh
+sh apps/macos/install-media-tools.sh "$bundle"
+iconset="$work/Tabrilo.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+    sips -s format png --resampleHeightWidth "$size" "$size" shared/design/tabrilo.svg --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    retina=$((size * 2))
+    sips -s format png --resampleHeightWidth "$retina" "$retina" shared/design/tabrilo.svg --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns -o "$contents/Resources/Tabrilo.icns" "$iconset"
+cp THIRD_PARTY_NOTICES.txt "$contents/Resources/licenses/"
+cp tests/fixtures/libarchive-COPYING.txt .tools/macos/libarchive/libarchive-notices.txt "$contents/Resources/licenses/"
+cp LICENSE "$contents/Resources/licenses/Tabrilo-LICENSE.txt"
+cp shared/macos-dependencies.json shared/contracts/wheel.json shared/contracts/commands.json shared/contracts/formats.json "$contents/Resources/"
+cp apps/macos/Info.plist "$contents/Info.plist"
+revision=$(git rev-parse HEAD)
+if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then revision="$revision-dirty"; fi
+# Commit timestamp is stable in shallow checkouts and fits Sparkle integer ordering.
+build=$(git log -1 --format=%ct)
+id="com.karabulutumut.tabrilo.$edition"
+p="$contents/Info.plist"
+plutil -insert CFBundleVersion -string "$build" "$p"
+plutil -insert CFBundleIdentifier -string "$id" "$p"
+plutil -insert TabriloSourceRevision -string "$revision" "$p"
+plutil -insert TabriloChannel -string review "$p"
+plutil -insert TabriloEdition -string "$edition" "$p"
+plutil -insert TabriloArchitecture -string arm64 "$p"
+w="$worker/Contents/Info.plist"
+plutil -create xml1 "$w"
+plutil -insert CFBundleExecutable -string TabriloOfficeWorker "$w"
+plutil -insert CFBundleIdentifier -string "$id.office-worker" "$w"
+plutil -insert CFBundleName -string TabriloOfficeWorker "$w"
+plutil -insert CFBundlePackageType -string APPL "$w"
+plutil -insert CFBundleVersion -string "$build" "$w"
+plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
+xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
+if [ "$edition" = office ]; then
+    sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
+    cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
+fi
+codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
+archive="$root/.tools/macos/libarchive"
+xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" apps/macos/Workers/ArchiveReader.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/TabriloArchiveReader"
+xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" -F "$contents/Frameworks" -framework Sparkle \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+    apps/macos/Sources/*.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/Tabrilo"
+# Local review signing. The upstream nested Sparkle/LibreOffice signatures are retained.
+codesign --force --sign - "$bundle"
+codesign --verify --strict --deep "$bundle"
+if [ -e "$dest/Tabrilo.app" ]; then
+    [ "$dest" = "$default" ] || { echo "Choose a fresh output directory." >&2; exit 2; }
+    prior=$(plutil -extract CFBundleIdentifier raw -o - "$dest/Tabrilo.app/Contents/Info.plist")
+    case "$prior" in com.karabulutumut.tabrilo|"$id") ;; *) exit 2;; esac
+    mv "$dest/Tabrilo.app" "$work/previous.app"
+fi
+if ! mv "$bundle" "$dest/Tabrilo.app"; then
+    if [ -e "$work/previous.app" ]; then mv "$work/previous.app" "$dest/Tabrilo.app"; fi
     exit 1
 fi
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-bundle="$root/artifacts/macos/Tabrilo.app"
-mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-cp "$root/apps/macos/Info.plist" "$bundle/Contents/Info.plist"
-cp "$root/shared/contracts/wheel.json" "$root/shared/contracts/commands.json" "$root/shared/contracts/formats.json" "$bundle/Contents/Resources/"
-xcrun swiftc -framework AppKit "$root"/apps/macos/Sources/*.swift -o "$bundle/Contents/MacOS/Tabrilo"
-printf '%s\n' "$bundle"
+printf '%s\n' "$dest/Tabrilo.app"

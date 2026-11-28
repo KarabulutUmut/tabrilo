@@ -1,5 +1,8 @@
 import AppKit
 import ImageIO
+import CoreImage
+import CryptoKit
+import UniformTypeIdentifiers
 
 func macSelfCheck(_ input: URL) throws {
     let catalog = try CommandCatalog.bundled()
@@ -8,22 +11,95 @@ func macSelfCheck(_ input: URL) throws {
     guard spec.actions.count == 6, Set(spec.actions).isSubset(of:Set(catalog.commands.map(\.id))),
         spec.sector(NSPoint(x:164,y:164),count:6) == nil, spec.sector(NSPoint(x:-25,y:0),count:6) == nil,
         spec.sector(NSPoint(x:164,y:290),count:6) == 0 else { throw FileProblem("Wheel geometry or catalog mismatch.") }
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tabrilo-test-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false)
-    defer { try? FileManager.default.removeItem(at:dir) }
+
+    let retained = ProcessInfo.processInfo.environment["TABRILO_MEDIA_EVIDENCE"].map { URL(fileURLWithPath:$0,isDirectory:true) }
+    let dir = retained ?? FileManager.default.temporaryDirectory.appendingPathComponent("tabrilo-test-" + UUID().uuidString)
+    // A named evidence directory must be fresh. Never clean or replace an existing path.
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+    defer { if retained == nil { try? FileManager.default.removeItem(at:dir) } }
     let fixture = dir.appendingPathComponent("source.pdf")
     try FileManager.default.copyItem(at:input,to:fixture)
-    let original = try Data(contentsOf:fixture)
-    let pages = try MacExports.run("convert.png",urls:[fixture],combined:nil)
-    guard let output = pages.first else { throw FileProblem("Missing page folder.") }
-    let images = try FileManager.default.contentsOfDirectory(at:output,includingPropertiesForKeys:nil)
-    guard images.count == 3, images.allSatisfy({ CGImageSourceCreateWithURL($0 as CFURL,nil) != nil }) else { throw FileProblem("Missing page images.") }
-    guard MacExports.tools([fixture], spec: spec) == ["pdf.metadata"],
-        try MacExports.pdfInformation(fixture).contains("3 pages"),
-        MacExports.tools(images, spec: spec).contains("image.metadata"),
-        try MacExports.run("image.metadata",urls:[images[0]],combined:nil).count == 1 else { throw FileProblem("Metadata tools failed.") }
-    let jpg = try MacExports.run("convert.jpg",urls:[images[0]],combined:nil)
-    let pdf = try MacExports.run("convert.pdf",urls:images,combined:nil)
-    guard CGImageSourceCreateWithURL(jpg[0] as CFURL,nil) != nil, CGPDFDocument(pdf[0] as CFURL)?.numberOfPages == 3,
-        try Data(contentsOf:fixture) == original else { throw FileProblem("Conversion validation failed.") }
+    let original = SHA256.hash(data:try Data(contentsOf:fixture))
+    guard MacExports.tools([fixture],spec:spec).contains("pdf.metadata"),try MacExports.pdfInformation(fixture).contains("3 pages")
+    else { throw FileProblem("PDF information is missing.") }
+    let output = try PDFWork.exportImages(fixture,destination:nil,pages:nil,dpi:150,jpg:false)
+    let images = try FileManager.default.contentsOfDirectory(at:output,includingPropertiesForKeys:nil).sorted{$0.path<$1.path}
+    guard images.count == 3, images.allSatisfy({CGImageSourceCreateWithURL($0 as CFURL,nil) != nil}),
+          MacExports.tools(images,spec:spec).contains("image.metadata") else { throw FileProblem("Missing page images or metadata tools.") }
+    _ = try PDFWork.exportImages(fixture,destination:nil,pages:[2],dpi:72,jpg:true)
+    let pdf = try MacExports.run("convert.pdf",urls:images,combined:dir)
+    guard CGPDFDocument(pdf[0] as CFURL)?.numberOfPages == 3 else { throw FileProblem("Combined PDF validation failed.") }
+    let page2 = PageChoice(source:fixture,page:2,rotation:90)
+    let arranged = try PDFWork.assemble([[page2,PageChoice(source:fixture,page:1),page2]],destination:dir,stem:"arranged")
+    guard let assembled = CGPDFDocument(arranged as CFURL), assembled.page(at:1)?.rotationAngle == 90,
+          assembled.page(at:3)?.rotationAngle == 90 else { throw FileProblem("Page rotation did not survive.") }
+    let inspect = try PDFWork.Inspection(arranged)
+    guard inspect.outlines.count == 2, let page = inspect.resolve(inspect.pages[1]) as? PDFWork.Object,
+          let annotations = inspect.resolve(page["/Annots"]) as? [Any], annotations.count == 3,
+          let link = inspect.resolve(annotations[1]) as? PDFWork.Object,
+          let target = inspect.resolve(link["/Dest"]) as? [Any], target.first as? String == inspect.pages[0]
+    else { throw FileProblem("Outline or indirect link mapping failed.") }
+    let split = try PDFWork.assemble((1...3).map{[PageChoice(source:fixture,page:$0)]},destination:dir,stem:"split")
+    guard try FileManager.default.contentsOfDirectory(atPath:split.path).count == 3 else { throw FileProblem("Split PDF failed.") }
+    guard let edited = try PDFWork.rewrite(fixture,destination:dir,mode:.metadata(title:"Tabrilo test title",author:"Tabrilo test author")),
+          try MacExports.pdfInformation(edited).contains("Tabrilo test title"),
+          let clean = try PDFWork.rewrite(edited,destination:dir,mode:.metadata(title:"",author:"")),
+          try PDFWork.Inspection(clean).trailer["/Info"] == nil,
+          try !Data(contentsOf:clean).contains(Data("Tabrilo test title".utf8)) else { throw FileProblem("Full metadata rewrite failed.") }
+    _ = try PDFWork.rewrite(fixture,destination:dir,mode:.compress(lossy:false))
+    _ = try PDFWork.rewrite(fixture,destination:dir,mode:.compress(lossy:true))
+
+    let art = dir.appendingPathComponent("private.png")
+    try makeMediaFixture(art)
+    let bitmap = try MacExports.image(art)
+    var edit = ImageRecipe()
+    edit.marks = [ImageMark(tool:.redact,points:[CGPoint(x:0.2,y:0.25),CGPoint(x:0.6,y:0.75)])]
+    let bytes = try MacExports.encoded(edit.render(bitmap),type:.png)
+    _ = try MacExports.saveBytes(bytes,source:art,destination:dir,suffix:" redacted",ext:".png")
+    edit.crop = CGRect(x:0.1,y:0,width:0.8,height:1); edit.turns = 1; edit.flipY = true; edit.width = 72
+    edit.brightness = 0.05; edit.contrast = 1.1; edit.saturation = 0.6
+    let transformed = try edit.render(bitmap)
+    _ = try MacExports.saveBytes(MacExports.encoded(transformed,type:.png),source:art,destination:dir,suffix:" transformed",ext:".png")
+    guard transformed.width == 72 else { throw FileProblem("Transformed mask output has unexpected dimensions.") }
+    let jpeg = try MacExports.run("convert.jpg",urls:[art],combined:dir)
+    let cleanJPEG = try MacExports.run("image.metadata",urls:jpeg,combined:dir)
+    guard let checkJPEG = CGImageSourceCreateWithURL(cleanJPEG[0] as CFURL,nil),CGImageSourceGetType(checkJPEG) as String? == UTType.jpeg.identifier else { throw FileProblem("Clean JPEG format changed.") }
+    let webp = try MacExports.run("convert.webp",urls:[art],combined:dir)
+    for u in [webp[0],jpeg[0],art,input.deletingLastPathComponent().appendingPathComponent("color.heic")] { _ = try MacExports.image(u) }
+    for (type,ext) in [(UTType.bmp,"bmp"),(.tiff,"tiff")] {
+        let file = dir.appendingPathComponent("fixture."+ext)
+        try MacExports.encoded(bitmap,type:type).write(to:file); _ = try MacExports.image(file)
+    }
+    let two = dir.appendingPathComponent("two-pages.tiff")
+    guard let destination = CGImageDestinationCreateWithURL(two as CFURL,UTType.tiff.identifier as CFString,2,nil) else { throw FileProblem("Cannot create TIFF fixture.") }
+    CGImageDestinationAddImage(destination,bitmap,nil); CGImageDestinationAddImage(destination,bitmap,nil)
+    guard CGImageDestinationFinalize(destination) else { throw FileProblem("Failed to finalize TIFF.") }
+    do { _ = try MacExports.image(two); throw CocoaError(.validationMultipleErrors) } catch is FileProblem { }
+
+    let qrURL = dir.appendingPathComponent("multiple QR.png"), context = try MacExports.pixels(600,300,white:true)
+    context.interpolationQuality = .none
+    for (index,string) in ["Unicode café 🙂","https://example.invalid/explicit"].enumerated() {
+        let filter = CIFilter(name:"CIQRCodeGenerator",parameters:["inputMessage":Data(string.utf8),"inputCorrectionLevel":"M"])
+        guard let ci = filter?.outputImage, let qr = ImageRecipe.ci.createCGImage(ci,from:ci.extent) else { throw FileProblem("QR fixture generation failed.") }
+        context.draw(qr,in:CGRect(x:index*300+24,y:24,width:246,height:246))
+    }
+    guard let qrBitmap = context.makeImage() else { throw FileProblem("QR fixture rendering failed.") }
+    try MacExports.encoded(qrBitmap,type:.png).write(to:qrURL)
+    let qrPDF = try ImagePDF.write([qrURL,qrURL],destination:dir,options:.init())
+    let hits = try QRScan.read([qrURL]); let pageHits = try QRScan.read([qrPDF],pages:[2])
+    let expected: Set<String> = ["Unicode café 🙂","https://example.invalid/explicit"]
+    guard Set(hits.map(\.text)) == expected, hits.count == 2, hits.allSatisfy({$0.position.width>0 && $0.page == nil}),
+          Set(pageHits.map(\.text)) == expected, pageHits.count == 2, pageHits.allSatisfy({$0.page == 2}),
+          try QRScan.read([art]).isEmpty, SHA256.hash(data:try Data(contentsOf:fixture)) == original else { throw FileProblem("QR text, attribution or input preservation failed.") }
+    if retained != nil { print("Media evidence: \(dir.path)") }
 }
+
+func makeMediaFixture(_ url: URL) throws {
+    let context = try MacExports.pixels(100,80,white:false)
+    context.setFillColor(CGColor(srgbRed:0.8,green:0.2,blue:0.4,alpha:1)); context.fill(CGRect(x:0,y:0,width:100,height:80))
+    guard let bitmap = context.makeImage(),let destination = CGImageDestinationCreateWithURL(url as CFURL,UTType.png.identifier as CFString,1,nil) else { throw FileProblem("Cannot create image fixture.") }
+    let properties: [CFString:Any] = [kCGImagePropertyPNGDictionary:[kCGImagePropertyPNGAuthor:"PRIVATE TEST TAG"]]
+    CGImageDestinationAddImage(destination,bitmap,properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw FileProblem("Cannot create fixture.") }
+}
+

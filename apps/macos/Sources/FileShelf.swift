@@ -28,7 +28,7 @@ final class FileShelf: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSW
     func windowWillClose(_ notification: Notification) { clear() }
     func numberOfRows(in tableView: NSTableView) -> Int { urls.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        NSTextField(labelWithString: urls[row].lastPathComponent)
+        NSTextField(labelWithString: urls[row].lastPathComponent + (FileManager.default.fileExists(atPath: urls[row].path) ? "" : " · Missing"))
     }
-    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? { urls[row] as NSURL }
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? { FileManager.default.fileExists(atPath: urls[row].path) ? urls[row] as NSURL : nil }
 }

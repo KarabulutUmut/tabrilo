@@ -1,0 +1,238 @@
+import Foundation
+import CoreGraphics
+import UniformTypeIdentifiers
+
+struct PageChoice: Hashable, Sendable {
+    let source: URL
+    let page: Int
+    var rotation = 0
+}
+
+enum PDFWork {
+    typealias Object = [String: Any]
+    enum Rewrite: Sendable {
+        case metadata(title: String, author: String)
+        case compress(lossy: Bool)
+    }
+
+    struct Inspection {
+        let pages: [String]
+        let objects: Object
+        let header: Object
+        let outlines: [Object]
+        let trailer: Object
+        let signed, encrypted, interactive, pageExtras, forms: Bool
+
+        init(_ source: URL) throws {
+            guard try MacExports.size(source) <= 512*1024*1024 else { throw FileProblem("PDF exceeds 512 MiB.") }
+            let bytes = try MediaWork.invoke("qpdf/bin/qpdf", ["--json","--json-stream-data=none",source.path],limit:32*1024*1024)
+            guard let info = try JSONSerialization.jsonObject(with:bytes) as? Object,
+                  let parts = info["qpdf"] as? [Object], parts.count == 2,
+                  let records = info["pages"] as? [Object], (1...2000).contains(records.count),
+                  let trailer = (parts[1]["trailer"] as? Object)?["value"] as? Object else { throw FileProblem("Unsupported PDF structure or page count.") }
+            self.trailer = trailer; objects = parts[1]; header = parts[0]
+            pages = records.compactMap { $0["object"] as? String }
+            guard pages.count == records.count else { throw FileProblem("Missing page references.") }
+            outlines = info["outlines"] as? [Object] ?? []
+            encrypted = (info["encrypt"] as? Object)?["encrypted"] as? Bool == true
+            forms = (info["acroform"] as? Object)?["hasacroform"] as? Bool == true
+            var signature = false, active = false, extras = false
+            func visit(_ obj: Any) {
+                if let array = obj as? [Any] { for value in array { visit(value) }; return }
+                guard let d = obj as? Object else { return }
+                if d["/ByteRange"] != nil || [d["/FT"], d["/Type"]].contains(where:{ $0 as? String == "/Sig" }) { signature = true }
+                if d["/AA"] != nil || d["/JS"] != nil || d["/EF"] != nil || d["/XFA"] != nil ||
+                    ["/Launch","/GoToR","/GoToE","/JavaScript","/SubmitForm","/ImportData","/Rendition","/RichMedia","/Movie","/Sound"].contains(d["/S"] as? String ?? "") ||
+                    d["/Type"] as? String == "/Filespec" || d["/F"] != nil && d["/Length"] != nil { active = true }
+                if ["/Names","/StructTreeRoot","/Dests","/MarkInfo","/OpenAction","/PageLabels","/OCProperties","/Collection"].contains(where:{ d[$0] != nil }) { extras = true }
+                for value in d.values { visit(value) }
+            }
+            visit(parts[1])
+            signed = signature; interactive = active; pageExtras = extras
+        }
+
+        func resolve(_ value: Any?) -> Any? {
+            guard let ref = value as? String, let object = objects["obj:"+ref] as? Object else { return value }
+            return object["value"]
+        }
+
+        func allowRewrite(assembly: Bool) throws {
+            guard !signed, !encrypted else { throw FileProblem("A rewrite would change a signed or encrypted document.") }
+            guard !interactive else { throw FileProblem("Active content or external resources are unsupported.") }
+            if assembly && (pageExtras || forms) { throw FileProblem("Page assembly cannot preserve this file's tags, form tree, name indexes or document-level settings.") }
+        }
+    }
+
+    static func rewrite(_ url: URL, destination: URL?, mode: Rewrite) throws -> URL? {
+        let inspection = try Inspection(url)
+        try inspection.allowRewrite(assembly:false)
+        let parent = destination ?? url.deletingLastPathComponent()
+        return try MediaWork.staged(under:parent) { stage in
+            let output = stage.appendingPathComponent("result.pdf")
+            var arguments = [url.path,"--object-streams=generate","--recompress-flate"]
+            let suffix: String
+            switch mode {
+            case .compress(let lossy):
+                if lossy { arguments += ["--optimize-images", "--jpeg-quality=80"] }
+                suffix = " compressed"
+            case .metadata(let title, let author):
+                let patchURL = stage.appendingPathComponent("properties.json")
+                var trailer = inspection.trailer
+                var changes = Object()
+                if title.isEmpty && author.isEmpty { trailer.removeValue(forKey:"/Info") }
+                else {
+                    let infoRef = "\((inspection.header["maxobjectid"] as? Int ?? inspection.objects.count)+1) 0 R"
+                    var fields = Object()
+                    if !title.isEmpty { fields["/Title"] = "u:"+title }
+                    if !author.isEmpty { fields["/Author"] = "u:"+author }
+                    changes["obj:"+infoRef] = ["value":fields]; trailer["/Info"] = infoRef
+                }
+                changes["trailer"] = ["value":trailer]
+                try JSONSerialization.data(withJSONObject:["qpdf":[inspection.header,changes]]).write(to:patchURL)
+                arguments += ["--update-from-json="+patchURL.path,"--remove-metadata"]
+                suffix = " properties"
+            }
+            _ = try MediaWork.invoke("qpdf/bin/qpdf",arguments+[output.path])
+            try validate(output, count:inspection.pages.count)
+            if case .compress = mode, try MacExports.size(output) >= MacExports.size(url) { return nil }
+            return try MacExports.publish(output,parent:parent,stem:url.deletingPathExtension().lastPathComponent+suffix,ext:".pdf")
+        }
+    }
+
+    static func validate(_ file: URL, count: Int) throws {
+        _ = try MediaWork.invoke("qpdf/bin/qpdf",["--check",file.path])
+        guard CGPDFDocument(file as CFURL)?.numberOfPages == count else { throw FileProblem("PDF page count validation failed.") }
+    }
+
+    static func pageBitmap(_ page: CGPDFPage, dpi: Double) throws -> CGImage {
+        let box = page.getBoxRect(.cropBox), sideways = abs(page.rotationAngle % 180) == 90
+        let w = ceil((sideways ? box.height : box.width)*dpi/72), h = ceil((sideways ? box.width : box.height)*dpi/72)
+        guard w.isFinite, h.isFinite, w >= 1, h >= 1, w*h <= 20_000_000 else { throw FileProblem("PDF page exceeds 20 megapixels.") }
+        let rect = CGRect(x:0,y:0,width:w,height:h), ctx = try MacExports.pixels(Int(w),Int(h),white:true)
+        ctx.concatenate(page.getDrawingTransform(.cropBox,rect:rect,rotate:0,preserveAspectRatio:true))
+        ctx.drawPDFPage(page)
+        guard let bitmap = ctx.makeImage() else { throw FileProblem("Cannot render PDF page.") }
+        return bitmap
+    }
+
+    static func exportImages(_ url: URL, destination: URL?, pages: [Int]?, dpi: Double, jpg: Bool) throws -> URL {
+        guard (36...600).contains(dpi), let doc = CGPDFDocument(url as CFURL), !doc.isEncrypted,
+              (1...2000).contains(doc.numberOfPages) else { throw FileProblem("Choose an unencrypted PDF and 36–600 DPI.") }
+        let numbers = pages ?? Array(1...doc.numberOfPages), ext = jpg ? ".jpg" : ".png"
+        guard !numbers.isEmpty, numbers.count <= 2000, Set(numbers).count == numbers.count else { throw FileProblem("Choose distinct pages.") }
+        let parent = destination ?? url.deletingLastPathComponent()
+        return try MediaWork.staged(under:parent) { stage in
+            let group = doc.numberOfPages > 1 || numbers.count > 1
+            let draft = stage.appendingPathComponent("output")
+            if group { try FileManager.default.createDirectory(at:draft,withIntermediateDirectories:false) }
+            var total = 0
+            for n in numbers {
+                try autoreleasepool {
+                    try Task.checkCancellation()
+                    guard n >= 1, n <= doc.numberOfPages, let page = doc.page(at:n) else { throw FileProblem("Invalid page number.") }
+                    let bitmap = try pageBitmap(page,dpi:dpi)
+                    total += bitmap.width * bitmap.height
+                    guard total <= 1_000_000_000 else { throw FileProblem("Page images exceed a billion total pixels.") }
+                    let file = group ? draft.appendingPathComponent(String(format:"Page %04d",n)+ext) : draft
+                    try MacExports.encoded(bitmap,type:jpg ? .jpeg : .png).write(to:file,options:.withoutOverwriting)
+                }
+            }
+            return try MacExports.publish(draft,parent:parent,stem:url.deletingPathExtension().lastPathComponent+(group ? " pages":""),ext:group ? "" : ext)
+        }
+    }
+
+    static func assemble(_ groups: [[PageChoice]], destination: URL?, stem: String) throws -> URL {
+        guard let first = groups.first?.first, !groups.contains(where:\.isEmpty),
+              groups.reduce(0,{ $0+$1.count }) <= 2000 else { throw FileProblem("Choose 1–2000 pages.") }
+        let parent = destination ?? first.source.deletingLastPathComponent()
+        return try MediaWork.staged(under:parent) { stage in
+            let folder = stage.appendingPathComponent("parts",isDirectory:true)
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+            var inspections = [URL:Inspection]()
+            for source in Set(groups.flatMap { $0.map(\.source) }) {
+                let info = try Inspection(source); try info.allowRewrite(assembly:true); inspections[source] = info
+            }
+            var final: URL = folder
+            for (part, group) in groups.enumerated() {
+                try Task.checkCancellation()
+                let job = stage.appendingPathComponent("assembly.pdf")
+                let file = folder.appendingPathComponent(String(format:"Part %04d.pdf",part+1))
+                var args = ["--empty","--pages"]
+                for selection in group {
+                    guard let doc = inspections[selection.source], (1...doc.pages.count).contains(selection.page),
+                          [0,90,180,270].contains(selection.rotation) else { throw FileProblem("Invalid page selection.") }
+                    args += [selection.source.path,String(selection.page)]
+                }
+                args.append("--")
+                for (i, selection) in group.enumerated() where selection.rotation != 0 { args.append("--rotate=+\(selection.rotation):\(i+1)") }
+                _ = try MediaWork.invoke("qpdf/bin/qpdf",args+[job.path])
+                let draft = try Inspection(job)
+                let patch = try navigation(group, sources:inspections, result:draft)
+                if patch.isEmpty { try FileManager.default.moveItem(at:job,to:file) }
+                else {
+                    let change = stage.appendingPathComponent("mapping.json")
+                    try JSONSerialization.data(withJSONObject:["qpdf":[draft.header,patch]]).write(to:change)
+                    _ = try MediaWork.invoke("qpdf/bin/qpdf",[job.path,"--update-from-json="+change.path,file.path])
+                    try FileManager.default.removeItem(at:job)
+                }
+                try validate(file,count:group.count)
+                if groups.count == 1 { final = file }
+            }
+            return try MacExports.publish(final,parent:parent,stem:stem,ext:groups.count == 1 ? ".pdf" : "")
+        }
+    }
+
+    private static func navigation(_ choices: [PageChoice], sources: [URL:Inspection], result: Inspection) throws -> Object {
+        guard result.pages.count == choices.count, let largest = result.header["maxobjectid"] as? Int else { throw FileProblem("Invalid page mapping.") }
+        var mapping = [URL:[String:String]](), changes = Object(), next = largest
+        func fresh() -> String { next += 1; return "\(next) 0 R" }
+        func put(_ ref: String, _ value: Object) { changes["obj:"+ref] = ["value":value] }
+        for (i, choice) in choices.enumerated() {
+            let ref = sources[choice.source]!.pages[choice.page-1]
+            if mapping[choice.source]?[ref] == nil { mapping[choice.source,default:[:]][ref] = result.pages[i] }
+        }
+        for (i, c) in choices.enumerated() {
+            let doc = sources[c.source]!
+            guard let sourcePage = doc.resolve(doc.pages[c.page-1]) as? Object, var page = result.resolve(result.pages[i]) as? Object else { throw FileProblem("Missing PDF page dictionary.") }
+            guard let original = doc.resolve(sourcePage["/Annots"]) as? [Any] else { continue }
+            guard var annotations = result.resolve(page["/Annots"]) as? [Any], annotations.count == original.count else { throw FileProblem("Cannot match annotations.") }
+            for j in original.indices {
+                guard let annotation = doc.resolve(original[j]) as? Object, var rebuilt = result.resolve(annotations[j]) as? Object else { throw FileProblem("Unsupported annotation.") }
+                let action = doc.resolve(annotation["/A"]) as? Object
+                guard let target = annotation["/Dest"] ?? (action?["/S"] as? String == "/GoTo" ? action?["/D"] : nil) else { continue }
+                guard var dest = doc.resolve(target) as? [Any], let ref = dest.first as? String else { throw FileProblem("Unsupported named link destination.") }
+                rebuilt.removeValue(forKey:"/A"); rebuilt.removeValue(forKey:"/Dest")
+                if let mapped = mapping[c.source]?[ref] { dest[0] = mapped; rebuilt["/Dest"] = dest }
+                rebuilt["/P"] = result.pages[i]
+                let new = fresh(); put(new,rebuilt); annotations[j] = new
+            }
+            page["/Annots"] = annotations; put(result.pages[i],page)
+        }
+        var bookmarks = [(String,[Any])]()
+        var seen = Set<URL>()
+        for choice in choices where seen.insert(choice.source).inserted {
+            let doc = sources[choice.source]!
+            for outline in doc.outlines {
+                guard (outline["kids"] as? [Object] ?? []).isEmpty else { throw FileProblem("Nested outlines cannot be preserved when assembling pages.") }
+                guard var dest = outline["dest"] as? [Any], let ref = dest.first as? String else { throw FileProblem("Unsupported outline destination.") }
+                if let mapped = mapping[choice.source]?[ref] {
+                    dest[0] = mapped; bookmarks.append((outline["title"] as? String ?? "",dest))
+                }
+            }
+        }
+        if !bookmarks.isEmpty {
+            let root = fresh(), refs = bookmarks.map { _ in fresh() }
+            for (i,item) in bookmarks.enumerated() {
+                var mark: Object = ["/Title":"u:"+item.0,"/Parent":root,"/Dest":item.1]
+                if i > 0 { mark["/Prev"] = refs[i-1] }
+                if i+1 < refs.count { mark["/Next"] = refs[i+1] }
+                put(refs[i],mark)
+            }
+            put(root,["/Type":"/Outlines","/Count":refs.count,"/First":refs[0],"/Last":refs[refs.count-1]])
+            guard let catalogRef = result.trailer["/Root"] as? String, var catalog = result.resolve(catalogRef) as? Object else { throw FileProblem("Missing PDF catalog.") }
+            catalog["/Outlines"] = root; put(catalogRef,catalog)
+        }
+        return changes
+    }
+}
+
