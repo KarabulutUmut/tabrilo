@@ -1,6 +1,7 @@
 # Tabrilo UI system
 
-Status: approved design with Windows assets and screens in development. See STATUS.md for native evidence.
+Windows functionality is owner-accepted. Use the shared identity, geometry and native controls on Mac.
+The owner deferred visual redesign until Mac functionality is complete. See STATUS.md for native evidence.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
 ## Visual identity

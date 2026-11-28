@@ -35,6 +35,12 @@ try {
 
     $workflows = @(Get-ChildItem .github/workflows -File | Where-Object Extension -in '.yml', '.yaml')
     $linter = Join-Path $root '.tools/actionlint/actionlint.exe'
+    if ($IsMacOS) {
+        $linter = Join-Path $root '.tools/actionlint/actionlint'
+        if (!(Test-Path -LiteralPath $linter -PathType Leaf)) {
+            throw 'Restore the pinned arm64 actionlint with sh apps/macos/restore-linter.sh.'
+        }
+    }
     if (!$workflows -or !(Test-Path -LiteralPath $linter -PathType Leaf)) {
         throw 'Workflow files and the pinned linter are required. Run scripts/restore-tools.ps1 -Validation.'
     }

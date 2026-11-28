@@ -4,7 +4,7 @@
 
 Tabrilo is a native desktop toolkit for working locally with images, PDFs, QR
 codes and archives. The Windows development build uses WPF and .NET 10. The
-macOS app has an AppKit wheel, native image/PDF export, image compression and metadata tools, and file actions.
+macOS app uses Swift and AppKit. Both platforms process user files locally.
 
 Tabrilo is in development and has no approved public release. See
 [STATUS.md](STATUS.md) for verification and remaining acceptance work.
@@ -109,9 +109,26 @@ On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the H
 
 ## macOS build
 
-`sh apps/macos/build.sh` builds the native bundle on a Mac with Xcode Command
-Line Tools. The bundle uses AppKit, Core Graphics and Image I/O. Finder acceptance requires a Mac desktop. See
-[STATUS.md](STATUS.md) for the Mac handoff.
+Build on Apple Silicon with Xcode Command Line Tools, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
+
+```sh
+sh apps/macos/build.sh core
+artifacts/macos/Tabrilo.app/Contents/MacOS/Tabrilo --self-check tests/fixtures/navigation.pdf
+open artifacts/macos/Tabrilo.app
+sh apps/macos/test-file-operations.sh --cross-volume
+sh apps/macos/package.sh core
+sh apps/macos/package.sh office
+```
+
+Packaging requires a clean source commit. Each command emits an arm64 ZIP, an app and a review receipt under `artifacts/package/macos/<commit>/<edition>`.
+Office includes LibreOffice. Core can use a matching native LibreOffice installation selected in Settings.
+
+Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
+For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
+The app-scoped default shortcut is Command-Shift-Space. Settings offers alternate keys.
+Copy Path separates exact Unicode paths with a newline. Recent results stores up to 50 published references.
+Choose **Quit Tabrilo** to exit. Closing Home keeps the menu-bar app running when background mode is enabled.
+Regular packages have an unconfigured update channel. See [STATUS.md](STATUS.md) for installed rehearsal and desktop evidence.
 
 ## Licensing and specification
 

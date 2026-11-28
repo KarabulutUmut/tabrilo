@@ -4,15 +4,55 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      office:
+        description: Verify the offline Office package on a fresh Mac
+        default: false
+        type: boolean
+  schedule:
+    - cron: '42 6 * * 1'
 permissions:
   contents: read
 jobs:
   compile:
+    if: github.event_name != 'schedule'
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sh apps/macos/build.sh
-      - run: artifacts/macos/Tabrilo.app/Contents/MacOS/Tabrilo --self-check tests/fixtures/navigation.pdf
+      - name: Check documentation and its failure cases
+        shell: pwsh
+        run: ./scripts/check-docs.ps1 -SelfTest
+      - run: sh apps/macos/restore-linter.sh
+      - name: Check shared manifests and workflows
+        shell: pwsh
+        run: ./scripts/check-manifests.ps1
+      - name: Test archive publication and Move
+        run: sh apps/macos/test-file-operations.sh
+      - name: Package and run installed core processing checks
+        run: sh apps/macos/package.sh core
+      - name: Inspect the package receipt
+        run: cat artifacts/package/macos/*/core/review.json
+  office:
+    if: github.event_name == 'workflow_dispatch' && inputs.office
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package and verify isolated offline Office
+        run: sh apps/macos/package.sh office
+  dependencies:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare native pins with upstream stable releases
+        run: sh apps/macos/check-dependency-versions.sh

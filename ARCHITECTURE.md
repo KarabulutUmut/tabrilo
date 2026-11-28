@@ -1,6 +1,6 @@
 # Tabrilo architecture
 
-Status: approved design and Windows implementation decisions. See STATUS.md for acceptance evidence.
+Windows 0.2.0 is the accepted baseline. STATUS.md records verification for each native implementation.
 Changes that affect product scope, trust boundaries, paid services, or the dual-native approach require explicit approval.
 
 ## Core decisions
@@ -127,7 +127,7 @@ Windows observes button edges from Explorer and scopes key observation to the he
 Acquiring shell file data adds nonactivating OLE rejection windows behind the wheel across physical monitors.
 A provisional OLE target obtains real CF_HDROP before revealing the wheel. Its physical release and
 OLE Drop must agree on a sector. Cancelled sessions reject late notifications. AppKit uses dragging
-sequence numbers and native pasteboard file URLs. Both consume the versioned shared wheel contract.
+sequence numbers and native pasteboard file URLs. A native rejecting destination covers each Mac screen during an acquired drag.
 Test screen bounds, negative coordinates, mixed DPI, monitors, interrupted drags, focus, and normal drag behavior.
 macOS: request only permissions actually needed and explain their purpose; denial keeps basic in-app functionality usable.
 Graceful fallback does not count as verification of an unavailable global wheel feature.
@@ -158,9 +158,9 @@ Core and Office have separate compatible targets. Isolated builds alone can read
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
 Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
-Sparkle 2 on macOS needs its own feed, key, installed replacement and relaunch tests for each supported edition.
-The MacBook work starts from the accepted merge and reuses the shared commands, geometry, output policy,
-synthetic Office/PDF fixtures and design tokens. AppKit source and hosted checks remain the native foundation.
+Mac review packages embed their edition, channel, architecture, build and source revision. Sparkle 2 checks are manual or opt-in at startup.
+Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
+The Office edition runs its pinned LibreOffice through a separate App Sandbox worker with a private profile and bounded file handles.
 
 PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
 Main can also build and self-check an unsigned payload in the runner workspace.
@@ -179,7 +179,7 @@ Use Sparkle's documented setup for the selected signing/build configuration, inc
 Do not weaken OS security globally or remove quarantine programmatically as an installation strategy.
 Document truthful first-launch limitations after testing on a Mac; managed devices may not permit an exception.
 Apple/Windows publisher signing and cryptographic updater authenticity are separate concerns.
-No guarantee of frictionless ad-hoc-signed updates before a real old-to-new installed Mac test.
+Test ad-hoc updates on the Mac desktop and record permission continuity after replacement.
 
 ## Windows invocation and jobs
 
@@ -220,7 +220,7 @@ Local scripts cover environment checks, builds, tests, packaging, documentation
 budgets, shared manifests and workflow validation. Real failures return nonzero.
 Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
-Routine CI compiles WPF and AppKit and exercises their fixtures. A Windows dispatch installs both editions and rebuilds the native HEIC delegate.
+Mac CI packages core and runs real processing and transfer tests. Office packaging is separately dispatchable. Windows checks and installed rehearsals retain their own runners.
 Do not let green shared-contract checks imply that unimplemented Mac features work.
 Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
 Report the actual launch/package paths, last passing commands, remaining blockers, and exact next run.

@@ -1,7 +1,7 @@
-# Tabrilo Windows review status
+# Tabrilo functional acceptance
 
-Windows 0.2.0 review packages come from `ff2c490391384158a15bdd1a9694541c8728a1bb` on [draft PR #8](https://github.com/KarabulutUmut/tabrilo/pull/8).
-The later `59f3942` commit changes the test harness, component-audit tooling and receipts. The final handoff commit changes only the six project documents.
+Windows 0.2.0 review packages come from `ff2c490391384158a15bdd1a9694541c8728a1bb` on [merged PR #8](https://github.com/KarabulutUmut/tabrilo/pull/8).
+Owner accepted Windows functionality. Reviewed head `13ff9e6` merged at `c3f3cb9` after the packages were built. Visual redesign is deferred until Mac functionality is complete.
 Both are per-user, self-contained Windows x64 builds for OS build 19041 or newer. The local channel has no production feed.
 Testing used Windows 10 Home 22H2 build 19045.6466, PowerShell 7.6.9, SDK 10.0.404 and separate fresh hosted Windows runners.
 
@@ -33,7 +33,7 @@ It gives exact executable and Setup paths, SHA-256 digests, identities, sizes an
 | External redaction paste | Verified with evidence. On `a9dd5f2`, Paint and Save copy produced 7,000 identical RGBA pixels including 425 opaque mask pixels. Independent PNG inspection found no metadata. The harness could not confirm restoration of the previous clipboard. |
 | Packages and upgrades | Verified with evidence. Both installed 0.1.99 apps accepted signed 0.2.0 upgrades of the same edition. A newer manually selected Office → core Setup also passed. Corrupt/truncated input preserved the old install. |
 | Update UI | Verified with evidence. Actual installed apps handled download/install consent and relaunched. History, settings and exports survived uninstall. The upgraded Office copy rendered both DOCX and PPTX offline. |
-| Security | Verified with evidence. Signed feed and installer, SHA-256, edition, origin, version/OS and PE identity checks. Main archive alert #1 is still open at `984ea4b3`. PR analysis and native rollback regressions are separate evidence. |
+| Security | Verified with evidence. Signed feed and installer, SHA-256, edition, origin, version/OS and PE identity checks. Authenticated GitHub API readback returned HTTP 200 for archive alert #1: fixed at 2026-11-28 15:31:36 UTC. |
 | Hardware | Implemented/unverified on mixed-DPI or negative-coordinate layouts. Both attached displays reported 96 DPI and nonnegative origins. Edge placement passed on both. |
 | Editable PDF → DOCX/PPTX | Not started. Editable reconstruction remains explicit future scope. |
 
@@ -68,10 +68,14 @@ Office's nine x86 and ten x64 CRT DLLs also matched Microsoft's signed 14.44.352
 Public promotion requires approved corresponding-source delivery, material clearance, a clean approved commit, publisher credentials, timestamping and signed edition-specific feeds.
 The 0.1.3 development channel needs manual migration. Local build, merge and production publication are independent.
 
+## Native Mac handoff
+
+The MacBook is an Apple M3 (Mac15,3) running macOS 26.6.2 build 25G83, arm64 without Rosetta, Swift 6.4.2 and SDK 27.2.
+The single built-in display is 1512 × 982 logical points at 2×. Other display arrangements require separate hardware.
+Review builds target macOS 15+ arm64. The deployment target alone does not establish desktop acceptance on every OS release.
+
 ## Next actions
 
-1. Owner accepts the Windows review on open PR #8. A mixed-DPI/negative-origin station remains a hardware coverage gap.
-2. For distribution, complete recipient-access and publisher decisions against the material manifests. Keep signing and publication gated.
-3. After merge, branch from the accepted `main` on the MacBook. Start in `apps/macos/Sources/main.swift`, `DragWheel.swift`, `MacExports.swift`, `FileShelf.swift` and `SelfCheck.swift`.
-4. Implement remaining AppKit editors, PDF/QR/archive/Office tools, background jobs/results, Move, packaging and edition-preserving Sparkle 2 updates against the shared contracts, tokens and fixtures.
-5. Run native Finder release/cancellation, Control/Option, VoiceOver, clipboard, multi-display, first launch and installed-update acceptance on the MacBook. The [hosted AppKit check](https://github.com/KarabulutUmut/tabrilo/actions/runs/46047563160) covered compilation and fixture exports.
+1. Verify the integrated Mac review packages, installed updates, native gestures and editors on the MacBook.
+2. Review the draft Mac PR and its hosted Windows and Mac checks.
+3. After functional acceptance, return to visual redesign. Public release requires separate material and signing decisions.
