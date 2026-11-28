@@ -37,7 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updates: UpdateController?
     private var status: NSStatusItem?
     private var shortcutItem: NSMenuItem?
-    private var virtualInputs = Set<URL>()
+    private var pasteIdentities: [URL: FileIdentity] = [:]
+    private var virtualInputs: Set<URL> { Set(pasteIdentities.keys) }
     private var temporaryInputs: URL?
     private var terminating = false
     private var launchFiles: [URL] = []
@@ -73,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.changed = { [weak self] in self?.applyPreferences(); self?.home?.refresh() }
             settings.notify = { [weak self] in self?.say($0) }
             settings.chooseDirectory = { [weak self] in self?.folder("Default export folder") }
+            settings.hasUpdateFeed = { [weak self] in self?.updates?.isConfigured == true }
             settings.check = { [weak self] in self?.updates?.check() }
             actions.message = { [weak self] in self?.say($0) }
             jobs.progress = { [weak self] text, point in
@@ -203,7 +205,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ids += ["pdf.info", "pdf.images"]
         }
         ids += entries(mode: 2, files: files)
-        return ids.compactMap { id in catalog.commands.first { $0.id == id }.map { (id, $0.label) } }
+        return ids.compactMap { id in
+            guard let command = catalog.commands.first(where: { $0.id == id }) else { return nil }
+            if id == "image.compress" {
+                let hasJPEG = files.contains { ["jpg", "jpeg"].contains($0.pathExtension.lowercased()) }
+                let policy = hasJPEG ? "JPEG lossy at \(state.value.jpegQuality)%, others lossless PNG" : "lossless PNG"
+                return (id, command.label + " · " + policy)
+            }
+            return (id, command.label)
+        }
     }
 
     func route(_ id: String, urls: [URL]) {
@@ -253,7 +263,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let dir = temporaryInputs, virtualInputs.count < 64 else { throw FileProblem("The temporary paste limit was reached. Quit to clear it.") }
         let file = dir.appendingPathComponent("Clipboard-\(UUID().uuidString)." + (type == .png ? "png" : "tiff"))
         try bytes.write(to: file, options: .withoutOverwriting)
-        virtualInputs.insert(file)
+        var info = stat()
+        guard lstat(file.path, &info) == 0 else { throw fileSystemError() }
+        pasteIdentities[file] = FileIdentity(info)
         route("select", urls: [file]); home?.show()
     }
 
@@ -304,6 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try jobs.submit(label, items: [WorkItem(name: label) { try MacExports.run(id, urls: urls, combined: output) }], origin: origin)
             return
         }
+        let jpegQuality = Double(state.value.jpegQuality) / 100
         let items = urls.map { source -> WorkItem in
             let office = isOffice(source)
             return WorkItem(name: source.lastPathComponent, compressionSource: id.hasSuffix(".compress") ? source : nil) {
@@ -311,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if id == "action.move" { return [try MacMove.transfer(source, to: parent)] }
                 if id == "archive.extract" { return [try MacArchive.extract(source, to: parent)] }
                 if office { return try OfficeRenderer.run(id, source: source, destination: output) }
-                return try MacExports.run(id, urls: [source], combined: output)
+                return try MacExports.run(id, urls: [source], combined: output, jpegQuality: jpegQuality)
             }
         }
         try jobs.submit(label, items: items, origin: origin)
@@ -343,7 +356,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillTerminate(_ notification: Notification) {
         wheel?.stop()
-        for file in virtualInputs { try? FileManager.default.removeItem(at: file) }
+        for (file, identity) in pasteIdentities {
+            var info = stat()
+            if lstat(file.path, &info) == 0 && FileIdentity(info) == identity { _ = unlink(file.path) }
+        }
         if let dir = temporaryInputs { _ = rmdir(dir.path) }
     }
 }

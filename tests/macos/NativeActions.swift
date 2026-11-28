@@ -77,6 +77,7 @@ do {
     config.createsNewApplicationInstance = true
     config.arguments = ["--isolated-state", evidence.appendingPathComponent("state").path]
     var launched: NSRunningApplication?, launchError: Error?
+    let launchStart = ProcessInfo.processInfo.systemUptime
     NSWorkspace.shared.open(inputs, withApplicationAt: bundle, configuration: config) { app, error in
         launched = app; launchError = error
     }
@@ -97,7 +98,16 @@ do {
         try press(run)
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     }
-    if CommandLine.arguments.last == "--voiceover" {
+    if CommandLine.arguments.last == "--measure-launch" {
+        _ = try waitFor("usable Home command") { match(app) { name($0) == "Open wheel" && attribute($0, kAXRoleAttribute) as? String == kAXButtonRole } }
+        let milliseconds = (ProcessInfo.processInfo.systemUptime - launchStart) * 1000
+        let rss = try captureOutput("/bin/ps", ["-o", "rss=", "-p", String(running.processIdentifier)]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let report: [String:Any] = ["startupToHomeMilliseconds": milliseconds, "residentKiB": Int(rss) ?? 0,
+            "source": Bundle(url: bundle)?.object(forInfoDictionaryKey: "TabriloSourceRevision") ?? "development"]
+        running.terminate()
+        _ = try waitFor("test process to quit") { running.isTerminated ? true : nil }
+        try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: evidence.appendingPathComponent("launch.json"), options: .withoutOverwriting)
+    } else if CommandLine.arguments.last == "--voiceover" {
         func chord(_ code: CGKeyCode, flags: CGEventFlags) {
             let src = CGEventSource(stateID: .hidSystemState)
             for down in [true, false] {

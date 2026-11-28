@@ -209,7 +209,7 @@ final class ImageEditorWindow: ToolWindow {
             controls.addArrangedSubview(EditorButton("Apply settings"){ [weak self] in self?.applySettings() })
         }
         if id == "image.share" {
-            outputFormat.addItems(withTitles:["PNG · lossless","JPEG · lossy 88%"]); addRow("Output",outputFormat)
+            outputFormat.addItems(withTitles:["PNG · lossless","JPEG · lossy 70%","JPEG · lossy 88%","JPEG · lossy 95%"]); addRow("Output",outputFormat)
         }
         if id == "image.redact" || id == "image.share" {
             root.addArrangedSubview(NSTextField(wrappingLabelWithString:"Masks replace pixels in the exported PNG. Your original and backups remain unchanged."))
@@ -351,14 +351,19 @@ final class ImageEditorWindow: ToolWindow {
         if id == "image.redact" && !state.marks.contains(where:{ $0.tool == .redact }) { feedback.stringValue = "Add a redaction region first."; return }
         let recipe = state, url = source, dir = destination
         let suffix = id == "image.redact" ? " redacted" : id == "image.share" ? " share copy" : " edited"
-        let jpeg = id == "image.share" && outputFormat.indexOfSelectedItem == 1 && !recipe.marks.contains { $0.tool == .redact }
+        let quality = [1.0, 0.70, 0.88, 0.95][max(0, outputFormat.indexOfSelectedItem)]
+        let jpeg = id == "image.share" && outputFormat.indexOfSelectedItem > 0 && !recipe.marks.contains { $0.tool == .redact }
         submit(copy ? "Copy processed image" : "Save processed image", nil) { [weak self] in
-            let bytes = try MacExports.encoded(recipe.render(original),type:jpeg ? .jpeg : .png)
+            let bytes = try MacExports.encoded(recipe.render(original),type:jpeg ? .jpeg : .png,quality:quality)
             try Task.checkCancellation()
             if copy {
-                Task { @MainActor [weak self] in
-                    let board = NSPasteboard.general; board.clearContents()
-                    self?.feedback.stringValue = board.setData(bytes,forType:jpeg ? NSPasteboard.PasteboardType("public.jpeg") : .png) ? "Processed image copied." : "Clipboard unavailable."
+                try DispatchQueue.main.sync {
+                    let board = NSPasteboard.general
+                    board.clearContents()
+                    guard board.setData(bytes, forType: jpeg ? NSPasteboard.PasteboardType("public.jpeg") : .png) else {
+                        throw FileProblem("The pasteboard did not accept the processed image.")
+                    }
+                    self?.feedback.stringValue = "Processed image copied."
                 }
                 return []
             }

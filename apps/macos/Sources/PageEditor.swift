@@ -149,7 +149,9 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         defer { withExtendedLifetime(input) {} }
         try Task.checkCancellation()
         guard let doc = CGPDFDocument(input.url as CFURL), let page = doc.page(at:p.page) else { throw FileProblem("Missing PDF page.") }
-        let box = page.getBoxRect(.cropBox); let dpi = min(150,CGFloat(edge)*72/max(1,max(box.width,box.height)))
+        let geometry = try PDFWork.pageGeometry(page)
+        let longest = max(geometry.logical.width,geometry.logical.height)*geometry.userUnit
+        let dpi = min(150,CGFloat(edge)*72/max(1,longest))
         let bitmap = try PDFWork.pageBitmap(page,dpi:dpi)
         if p.rotation == 0 { return bitmap }
         var recipe = ImageRecipe(); recipe.turns = p.rotation/90; return try recipe.render(bitmap)

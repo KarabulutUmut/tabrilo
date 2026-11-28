@@ -192,12 +192,37 @@ enum PDFWork {
         guard CGPDFDocument(file as CFURL)?.numberOfPages == count else { throw FileProblem("PDF page count validation failed.") }
     }
 
+    static func pageGeometry(_ page: CGPDFPage) throws -> (logical: CGRect, userUnit: CGFloat) {
+        let box = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
+        let sideways = abs(page.rotationAngle % 180) == 90
+        let logical = CGRect(origin:.zero,size:sideways ? CGSize(width:box.height,height:box.width) : box.size)
+        var unit: CGPDFReal = 1
+        if let dictionary = page.dictionary {
+            var entry: CGPDFObjectRef?
+            if CGPDFDictionaryGetObject(dictionary,"UserUnit",&entry) {
+                guard CGPDFDictionaryGetNumber(dictionary,"UserUnit",&unit) else { throw FileProblem("Invalid PDF page unit.") }
+            }
+        }
+        guard !box.isNull, !logical.isEmpty, unit.isFinite, unit > 0, unit <= 75_000 else { throw FileProblem("Invalid PDF page geometry.") }
+        return (logical,unit)
+    }
+
     static func pageBitmap(_ page: CGPDFPage, dpi: Double) throws -> CGImage {
-        let box = page.getBoxRect(.cropBox), sideways = abs(page.rotationAngle % 180) == 90
-        let w = ceil((sideways ? box.height : box.width)*dpi/72), h = ceil((sideways ? box.width : box.height)*dpi/72)
+        let geometry = try pageGeometry(page)
+        let scale = dpi * geometry.userUnit / 72
+        func pixels(_ units: CGFloat) -> CGFloat {
+            // Divide last so an integral result such as Letter at 150 DPI stays integral.
+            let exact = units * geometry.userUnit * dpi / 72
+            return abs(exact.rounded()-exact) <= 4*exact.ulp ? exact.rounded() : ceil(exact)
+        }
+        let w = pixels(geometry.logical.width), h = pixels(geometry.logical.height)
         guard w.isFinite, h.isFinite, w >= 1, h >= 1, w*h <= 20_000_000 else { throw FileProblem("PDF page exceeds 20 megapixels.") }
-        let rect = CGRect(x:0,y:0,width:w,height:h), ctx = try MacExports.pixels(Int(w),Int(h),white:true)
-        ctx.concatenate(page.getDrawingTransform(.cropBox,rect:rect,rotate:0,preserveAspectRatio:true))
+        let ctx = try MacExports.pixels(Int(w),Int(h),white:true)
+        // Quartz centers a page at its native size when given a larger target.
+        // Set physical scale explicitly and leave crop/rotation placement to Quartz.
+        ctx.scaleBy(x:scale,y:scale)
+        ctx.clip(to:geometry.logical)
+        ctx.concatenate(page.getDrawingTransform(.cropBox,rect:geometry.logical,rotate:0,preserveAspectRatio:true))
         ctx.drawPDFPage(page)
         guard let bitmap = ctx.makeImage() else { throw FileProblem("Cannot render PDF page.") }
         return bitmap

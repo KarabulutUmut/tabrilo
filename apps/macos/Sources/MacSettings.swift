@@ -8,6 +8,7 @@ final class MacSettings: NSObject {
     var changed: (() -> Void)?
     var notify: ((String) -> Void)?
     var check: (() -> Void)?
+    var hasUpdateFeed: (() -> Bool)?
     var chooseDirectory: (() -> URL?)?
     private var modePickers: [NSPopUpButton] = []
     init(state: MacState) { self.state = state }
@@ -63,6 +64,7 @@ final class MacSettings: NSObject {
             row("Keyboard wheel", [NSTextField(labelWithString: "⌘⇧"), popup("Keyboard wheel shortcut", MacState.wheelKeys, value.wheelKey, #selector(shortcut(_:)))]),
             row("Exports", [directory, CommandButton("Use source folder") { [weak self] in self?.update { $0.exportDirectory = nil } }]),
             row("", [checkbox("Show WebP on Convert wheel", value.showWebP, #selector(webp(_:)))]),
+            row("Image JPEG quality", [popup("Lossy JPEG quality", MacState.jpegQualities.map(String.init), String(value.jpegQuality), #selector(jpegQuality(_:))), NSTextField(labelWithString: "% · lossy")]),
             row("History", [checkbox("Keep up to 50 recent outputs", value.keepHistory, #selector(history(_:))),
                             CommandButton("Clear") { [weak self] in self?.update { $0.recent = [] } }]),
             row("Background", [checkbox("Keep Tabrilo running when Home closes", value.useTray, #selector(background(_:)))]),
@@ -73,7 +75,8 @@ final class MacSettings: NSObject {
             }]),
             row("Office engine", office),
             row("Updates", [checkbox("Check once at launch", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
-                            CommandButton("Check now") { [weak self] in self?.check?() }])
+                            CommandButton("Check now") { [weak self] in self?.check?() }]),
+            row("", [NSTextField(labelWithString: hasUpdateFeed?() == true ? "Signed update feed configured" : "Update feed unconfigured")])
         ])
         grid.rowSpacing = 6
         grid.columnSpacing = 12
@@ -100,6 +103,10 @@ final class MacSettings: NSObject {
     }
     @objc private func theme(_ sender: NSPopUpButton) { update { $0.appearance = sender.titleOfSelectedItem ?? "System" } }
     @objc private func shortcut(_ sender: NSPopUpButton) { update { $0.wheelKey = sender.titleOfSelectedItem ?? "Space" } }
+    @objc private func jpegQuality(_ sender: NSPopUpButton) {
+        guard let title = sender.titleOfSelectedItem, let quality = Int(title), MacState.jpegQualities.contains(quality) else { return }
+        update { $0.jpegQuality = quality }
+    }
     @objc private func webp(_ sender: NSButton) { update { $0.showWebP = sender.state == .on } }
     @objc private func history(_ sender: NSButton) { update { $0.keepHistory = sender.state == .on } }
     @objc private func background(_ sender: NSButton) { update { $0.useTray = sender.state == .on } }

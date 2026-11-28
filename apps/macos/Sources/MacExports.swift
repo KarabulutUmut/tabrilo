@@ -134,7 +134,7 @@ enum MacExports {
         }
     }
 
-    static func run(_ id: String, urls: [URL], combined: URL?) throws -> [URL] {
+    static func run(_ id: String, urls: [URL], combined: URL?, jpegQuality: Double = 0.88) throws -> [URL] {
         guard let first = urls.first else { throw FileProblem("Select an input.") }
         if id == "convert.pdf" { return [try ImagePDF.write(urls.sorted { $0.path < $1.path }, destination: combined, options: .init())] }
         var outputs: [URL] = []
@@ -177,7 +177,7 @@ enum MacExports {
                               decoded.width == bitmap.width, decoded.height == bitmap.height else { throw FileProblem("WebP validation failed.") }
                     } else {
                         guard let type = UTType(filenameExtension:ext) else { throw FileProblem("Unsupported image format.") }
-                        try encoded(bitmap,type:type).write(to:draft,options:.withoutOverwriting)
+                        try encoded(bitmap,type:type,quality:type == .jpeg ? jpegQuality : 0.88).write(to:draft,options:.withoutOverwriting)
                     }
                     if id == "image.compress", try size(draft) >= size(url) { return nil }
                     let suffix = id == "image.compress" ? " compressed" : id == "image.metadata" ? " clean" : ""

@@ -13,6 +13,7 @@ struct MacPreferences: Codable {
     var useTray = true
     var checkUpdatesOnStartup = false
     var showWebP = false
+    var jpegQuality = 88
     var modeKeys = ["Shift", "Ctrl", "Alt"]
     var wheelKey = "Space"
     var exportDirectory: String?
@@ -54,6 +55,7 @@ final class MacState {
             value.useTray = fields["useTray"] as? Bool ?? true
             value.checkUpdatesOnStartup = fields["checkUpdatesOnStartup"] as? Bool ?? false
             value.showWebP = fields["showWebP"] as? Bool ?? false
+            if let quality = fields["jpegQuality"] as? Int, Self.jpegQualities.contains(quality) { value.jpegQuality = quality }
             if let keys = fields["modeKeys"] as? [String], Self.validKeys(keys) { value.modeKeys = keys }
             if let key = fields["wheelKey"] as? String, Self.wheelKeys.contains(key) { value.wheelKey = key }
             if version == 2, let path = fields["exportDirectory"] as? String, path.hasPrefix("/") {
@@ -78,6 +80,7 @@ final class MacState {
         }
     }
 
+    static let jpegQualities = [70, 80, 88, 95]
     static let wheelKeys = ["Space", "W", "J", "K"]
     static func validKeys(_ keys: [String]) -> Bool {
         keys.count == 3 && Set(keys) == Set(["Shift", "Ctrl", "Alt"])

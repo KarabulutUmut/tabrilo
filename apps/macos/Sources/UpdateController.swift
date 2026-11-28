@@ -6,6 +6,7 @@ final class UpdateController: NSObject, SPUUpdaterDelegate {
     private let isBusy: () -> Bool
     private let report: (String) -> Void
     private var driver: SPUStandardUpdaterController?
+    var isConfigured: Bool { driver != nil }
     private let identity = Bundle.main.infoDictionary ?? [:]
     private var feed: URL? {
         guard let string = identity["SUFeedURL"] as? String, let url = URL(string: string),

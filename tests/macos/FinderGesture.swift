@@ -13,12 +13,13 @@ struct Check: LocalizedError {
 func require(_ value: @autoclosure () throws -> Bool, _ text: String) throws {
     guard try value() else { throw Check(text) }
 }
+let suiteDeadline = ProcessInfo.processInfo.systemUptime + 150
 func wait<T>(_ name: String, seconds: Double = 4, _ action: () -> T?) throws -> T {
-    let until = Date().addingTimeInterval(seconds)
+    let until = min(suiteDeadline, ProcessInfo.processInfo.systemUptime + seconds)
     repeat {
         if let result = action() { return result }
         Thread.sleep(forTimeInterval: 0.04)
-    } while Date() < until
+    } while ProcessInfo.processInfo.systemUptime < until
     throw Check("Timed out waiting for \(name).")
 }
 func ax(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -29,7 +30,7 @@ func ax(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
 func elements(_ el: AXUIElement, _ name: String) -> [AXUIElement] { ax(el, name) as? [AXUIElement] ?? [] }
 func visit(_ el: AXUIElement, depth: Int = 0, test: (AXUIElement) -> Bool) -> AXUIElement? {
     if test(el) { return el }
-    if depth < 12 {
+    if depth < 12 && ProcessInfo.processInfo.systemUptime < suiteDeadline {
         for child in elements(el, kAXChildrenAttribute) {
             if let found = visit(child, depth: depth + 1, test: test) { return found }
         }
@@ -51,7 +52,13 @@ func run(_ executable: String, _ arguments: [String]) throws {
     p.executableURL = URL(fileURLWithPath: executable)
     p.arguments = arguments
     try p.run()
-    p.waitUntilExit()
+    do {
+        _ = try wait("test subprocess", seconds: 8) { p.isRunning ? nil : true }
+    } catch {
+        if p.isRunning { _ = kill(p.processIdentifier, SIGKILL) }
+        p.waitUntilExit()
+        throw error
+    }
     try require(p.terminationStatus == 0, executable + " exited \(p.terminationStatus)")
 }
 func names(_ url: URL) throws -> [String] {
@@ -235,12 +242,22 @@ func pasteReferences(_ finderAX: AXUIElement) throws {
     key(9, down: true, flags: .maskCommand)
     key(9, down: false, flags: .maskCommand)
     key(55, down: false, flags: [], change: true)
-    _ = try wait("Finder paste of file and folder") { (try? names(receiving)) == ["Folder sample", "sample.png"] ? true : nil }
+    // Finder publishes the containing folder before finishing its child copy.
+    let expectedHash = try sha(input)
+    _ = try wait("Finder to finish copying file and folder contents", seconds: 8) {
+        guard (try? names(receiving)) == ["Folder sample", "sample.png"],
+              (try? sha(receiving.appendingPathComponent("sample.png"))) == expectedHash,
+              (try? Data(contentsOf: receiving.appendingPathComponent("Folder sample/note"))) == Data("shelf fixture".utf8) else {
+            return nil as Bool?
+        }
+        return true
+    }
     try require(try sha(receiving.appendingPathComponent("sample.png")) == sha(input), "Finder pasted file hash")
     try require(try Data(contentsOf: receiving.appendingPathComponent("Folder sample/note")) == Data("shelf fixture".utf8), "Finder pasted folder content")
 }
 
 func test() throws {
+    _ = AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.5)
     guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), let finderApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
         throw Check("Allow Accessibility for the test driver, then retry.")
     }
@@ -277,6 +294,7 @@ func test() throws {
     var anchor = normalAnchor
     let outside = CGPoint(x: target.maxX - 55, y: target.midY + 115)
     func start(_ both: Bool = false) throws {
+        try require(ProcessInfo.processInfo.systemUptime < suiteDeadline, "Finder suite exceeded its 150-second limit.")
         try finder(both ? "select-both" : "select")
         try require(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder", "Finder must own the foreground")
         let beforeDrag = NSPasteboard(name: .drag).changeCount
