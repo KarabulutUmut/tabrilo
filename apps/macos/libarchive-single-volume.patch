@@ -1,0 +1,20 @@
+--- a/libarchive/archive_read_support_format_rar.c
++++ b/libarchive/archive_read_support_format_rar.c
+@@ -975,2 +975,7 @@
+       rar->main_flags = archive_le16dec(p + 3);
++      if (rar->main_flags & MHD_VOLUME) {
++        archive_set_error(&a->archive, ARCHIVE_ERRNO_FILE_FORMAT,
++            "Tabrilo supports single-volume RAR only");
++        return ARCHIVE_FATAL;
++      }
+       skip = archive_le16dec(p + 5);
+--- a/libarchive/archive_read_support_format_rar5.c
++++ b/libarchive/archive_read_support_format_rar5.c
+@@ -2237,2 +2237,7 @@
+ 	rar5->main.volume = (archive_flags & VOLUME) > 0;
++	if (archive_flags & (VOLUME | VOLUME_NUMBER)) {
++		archive_set_error(&a->archive, ARCHIVE_ERRNO_FILE_FORMAT,
++		    "Tabrilo supports single-volume RAR only");
++		return ARCHIVE_FATAL;
++	}
+ 	rar5->main.solid = (archive_flags & SOLID) > 0;
