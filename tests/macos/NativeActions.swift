@@ -36,7 +36,9 @@ func name(_ element: AXUIElement) -> String {
     return ""
 }
 func press(_ element: AXUIElement) throws {
-    guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else { throw CheckError("Native control did not accept Press.") }
+    let description = name(element)
+    let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+    guard result == .success else { throw CheckError("Press failed for " + description + " (AX error " + String(result.rawValue) + ").") }
 }
 func captureOutput(_ path: String, _ arguments: [String]) throws -> String {
     let p = Process(), pipe = Pipe()
@@ -85,8 +87,12 @@ do {
     if let launchError { throw launchError }
     defer { running.terminate() }
     let app = AXUIElementCreateApplication(running.processIdentifier)
-    func route(_ title: String) throws {
-        let picker = try waitFor("operation selector") { match(app) { name($0) == "Operation" && attribute($0,kAXRoleAttribute) as? String == kAXPopUpButtonRole } }
+    @discardableResult
+    func route(_ title: String) throws -> AXError {
+        let picker = try waitFor("enabled operation selector") {
+            match(app) { name($0) == "Operation" && attribute($0, kAXRoleAttribute) as? String == kAXPopUpButtonRole &&
+                         attribute($0, kAXEnabledAttribute) as? Bool == true }
+        }
         try press(picker)
         let entry = try waitFor("menu action " + title) {
             match(app) { name($0) == title && attribute($0,kAXRoleAttribute) as? String == kAXMenuItemRole }
@@ -95,8 +101,22 @@ do {
         _ = try waitFor("selected " + title) { attribute(picker, kAXValueAttribute) as? String == title ? true : nil }
         let run = try waitFor("Run button") { match(app) { name($0) == "Run" && attribute($0,kAXRoleAttribute) as? String == kAXButtonRole } }
         guard attribute(run,kAXEnabledAttribute) as? Bool == true else { throw CheckError("Run is disabled for " + title) }
-        try press(run)
+        let generation = NSPasteboard.general.changeCount
+        let result = AXUIElementPerformAction(run, kAXPressAction as CFString)
+        if title == "Copy Path", result == .success || result == .failure {
+            // AppKit sometimes reports AXError.failure after completing the press. Never
+            // retry this side effect. Require a new pasteboard generation and exact payload.
+            _ = try waitFor("Copy Path clipboard publication after AXPress " + String(result.rawValue)) {
+                NSPasteboard.general.changeCount != generation ? true : nil
+            }
+            guard NSPasteboard.general.string(forType: .string) == inputs.map(\.path).joined(separator: "\n") else {
+                throw CheckError("External Unicode path comparison failed.")
+            }
+        } else if result != .success {
+            throw CheckError("Run failed for " + title + " (AX error " + String(result.rawValue) + ").")
+        }
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        return result
     }
     if CommandLine.arguments.last == "--measure-launch" {
         _ = try waitFor("usable Home command") { match(app) { name($0) == "Open wheel" && attribute($0, kAXRoleAttribute) as? String == kAXButtonRole } }
@@ -153,20 +173,19 @@ do {
         try JSONSerialization.data(withJSONObject: facts, options: [.prettyPrinted,.sortedKeys]).write(to: evidence.appendingPathComponent("voiceover.json"), options: .withoutOverwriting)
         print("VoiceOver activated the native wheel.")
     } else {
-        let generation = NSPasteboard.general.changeCount
-        try route("Copy Path")
-        _ = try waitFor("clipboard publication") { NSPasteboard.general.changeCount != generation ? true : nil }
-        guard NSPasteboard.general.string(forType: .string) == inputs.map(\.path).joined(separator: "\n") else {
-            throw CheckError("External Unicode path comparison failed.")
-        }
-        print("Copy Path preserved two Unicode paths in selection order.")
+        let copyPress = try route("Copy Path")
+        print("Copy Path published both Unicode paths in order. AXPress returned " + String(copyPress.rawValue) + ".")
         try route("Share")
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         running.activate(options: [])
         for down in [true, false] {
             CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)?.postToPid(running.processIdentifier)
         }
-        _ = try waitFor("native share cancellation") { match(app) { name($0).contains("Sharing cancelled") } }
+        _ = try waitFor("native share cancellation") { match(app) { element in
+            [kAXValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute].contains {
+                (attribute(element, $0) as? String)?.contains("Sharing cancelled") == true
+            }
+        } }
         print("Native sharing picker reported cancellation.")
         let existing = try terminalChildren()
         try route("Terminal")
@@ -189,7 +208,8 @@ do {
             }
         }
         let report = ["source": Bundle(url: bundle)?.object(forInfoDictionaryKey: "TabriloSourceRevision") as? String ?? "development",
-                      "copyPath": "Unicode and ordering matched", "share": "cancelled", "terminal": "shell cwd matched"]
+                      "copyPath": "Unicode and ordering matched after pasteboard generation changed", "copyPathAXPress": String(copyPress.rawValue),
+                      "share": "cancelled", "terminal": "shell cwd matched"]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
             .write(to: evidence.appendingPathComponent("actions.json"), options: .withoutOverwriting)
     }
