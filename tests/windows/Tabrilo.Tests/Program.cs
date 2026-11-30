@@ -60,6 +60,7 @@ var checks = new (string Name, Func<Task> Run)[]
     ("Windows PowerShell terminal directory and module search", TerminalLaunch),
     ("Image PDF encoding and indirect PDF navigation", PdfRepresentations),
     ("PDF properties, structural edits and WinRT render", PdfRewrite),
+    ("Office passive links and blocked resources", () => OfficeLinks.CheckPackages(repository)),
     ("Wheel modes and PDF navigation", ThreeWheel),
     ("PDF conservative and lossy compression", PdfCompress),
     ("Ed25519 update checks and interruption", UpdateTrust)
@@ -688,7 +689,7 @@ async Task OfficeLayouts(string engine)
     string? previousRoot = null;
     foreach (var ext in new[] { "docx", "pptx" })
     {
-        var source = Path.Combine(repository, "tests/fixtures/layout." + ext);
+        var source = Path.Combine(repository, "tests/fixtures/hyperlink." + ext);
         var hash = Hash(source);
         await renderer.RenderAsync(source, async path =>
         {
@@ -697,8 +698,7 @@ async Task OfficeLayouts(string engine)
             previousRoot = root;
             using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
             await Expect<OperationCanceledException>(() => renderer.RenderAsync(source, _ => throw new Exception("Cancelled work ran"), stop.Token));
-            using var inspect = PdfSharp.Pdf.IO.PdfReader.Open(path);
-            Require(inspect.PageCount == 2, ext + " page count");
+            OfficeLinks.CheckExport(path, ext);
             File.Copy(path, Path.Combine(folder, ext + ".pdf"));
             using var document = await pdf.OpenForRenderingAsync(path, null, default);
             for (var page = 1; page <= 2; page++)

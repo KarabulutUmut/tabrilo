@@ -72,6 +72,11 @@ private func run() throws {
     process.standardError = FileHandle.nullDevice
     guard stopRequested == 0, getppid() == owner else { throw WorkerError.cancelled }
     let deadline = ProcessInfo.processInfo.systemUptime + 120
+    let renderer = engine.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    guard try OfficeEngine.verifiedExecutable(in: renderer).path == engine.path else {
+        throw OfficeEngineProblem("Unexpected engine executable.")
+    }
+    guard stopRequested == 0, getppid() == owner else { throw WorkerError.cancelled }
     try process.run()
     var nextDiskCheck = 0.0
     while process.isRunning {
@@ -106,7 +111,14 @@ private func run() throws {
     try copy(rendered, .standardOutput, limit: maximumOutput)
 }
 
-do { try run() } catch {
-    FileHandle.standardError.write(Data("The offline Office worker could not complete this document.\n".utf8))
-    exit(1)
+@main
+struct OfficeWorker {
+    static func main() {
+        do { try run() }
+        catch is OfficeEngineProblem { exit(78) }
+        catch {
+            FileHandle.standardError.write(Data("The offline Office worker could not complete this document.\n".utf8))
+            exit(1)
+        }
+    }
 }

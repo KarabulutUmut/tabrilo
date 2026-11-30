@@ -71,7 +71,7 @@ public sealed class OfficeRenderer(string? configured, Pdfs pdf)
         return await consume(rendered);
     }
 
-    private static void InspectPackage(string path, string extension, CancellationToken token)
+    internal static void InspectPackage(string path, string extension, CancellationToken token)
     {
         using var archive = ZipFile.OpenRead(path);
         if (archive.Entries.Count > 6000 || archive.GetEntry(extension == ".docx" ? "word/document.xml" : "ppt/presentation.xml") is null)

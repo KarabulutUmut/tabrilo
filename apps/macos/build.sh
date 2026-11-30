@@ -56,7 +56,7 @@ plutil -insert CFBundleName -string TabriloOfficeWorker "$w"
 plutil -insert CFBundlePackageType -string APPL "$w"
 plutil -insert CFBundleVersion -string "$build" "$w"
 plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
-xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
+xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Sources/OfficeEngine.swift apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
 if [ "$edition" = office ]; then
     sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
     cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"

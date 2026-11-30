@@ -3,7 +3,6 @@ import CTabriloArchive
 import Darwin
 import Foundation
 import PDFKit
-import Security
 
 enum OfficeRenderer {
     static var configuredBundlePath: String? {
@@ -14,35 +13,50 @@ enum OfficeRenderer {
     private static var worker: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OfficeWorker.app")
     }
-    private static var renderer: URL? {
-        let bundled = worker.appendingPathComponent("Contents/Helpers/LibreOffice.app")
-        if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
-        guard let configuredBundlePath else { return nil }
-        let selected = URL(fileURLWithPath: configuredBundlePath, isDirectory: true)
-            .standardizedFileURL.resolvingSymlinksInPath()
-        guard selected.path.hasPrefix("/Applications/") else { return nil }
+    static let requiredVersion = OfficeEngine.requiredVersion
+    private static var isOfficeEdition: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String == "office"
+    }
+    static var userEngineDirectory: URL {
+        let id = (Bundle.main.bundleIdentifier ?? "com.karabulutumut.tabrilo.core") + ".office-worker"
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Scripts", isDirectory: true)
+            .appendingPathComponent(id, isDirectory: true)
+    }
+
+    private static func selectedRenderer() throws -> URL {
+        if isOfficeEdition { return worker.appendingPathComponent("Contents/Helpers/LibreOffice.app") }
+        guard let path = configuredBundlePath, path.hasPrefix("/") else {
+            throw FileProblem("No renderer selected. Choose LibreOffice " + requiredVersion + " for Apple Silicon in Settings.")
+        }
+        return try selectedLocation(URL(fileURLWithPath: path, isDirectory: true))
+    }
+
+    private static func selectedLocation(_ url: URL) throws -> URL {
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else {
+            throw FileProblem("The selected LibreOffice app is missing or moved. Choose it again in Settings.")
+        }
+        let selected = url.standardizedFileURL.resolvingSymlinksInPath()
+        let root = userEngineDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        guard selected.path.hasPrefix("/Applications/") || selected.path.hasPrefix(root.path + "/") else {
+            throw FileProblem("Choose LibreOffice from Applications or the renderer folder in Settings.")
+        }
         return selected
     }
-    static var available: Bool {
-        guard let renderer, let info = Bundle(url: renderer),
-              info.bundleIdentifier == "org.libreoffice.script",
-              info.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "26.8.3.1" else { return false }
-        return FileManager.default.isExecutableFile(atPath: renderer.appendingPathComponent("Contents/MacOS/soffice").path)
+
+    static var available: Bool { (try? OfficeEngine.executable(in: selectedRenderer())) != nil }
+    static var statusDescription: String {
+        do {
+            _ = try OfficeEngine.executable(in: selectedRenderer())
+            return (isOfficeEdition ? "Bundled" : "Selected") + " LibreOffice " + requiredVersion
+                + " · arm64 · The Document Foundation signature checked at conversion."
+        } catch { return error.localizedDescription }
     }
-    private static func verifiedEngine() throws -> URL {
-        guard available, let renderer else {
-            throw FileProblem("Select the native LibreOffice 26.8.3 app from /Applications in Settings or use Tabrilo Office.")
-        }
-        var code: SecStaticCode?
-        var requirement: SecRequirement?
-        let flags = SecCSFlags()
-        let predicate = #"anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7""#
-        guard SecStaticCodeCreateWithPath(renderer as CFURL, flags, &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(predicate as CFString, flags, &requirement) == errSecSuccess,
-              SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess else {
-            throw FileProblem("The selected engine did not pass The Document Foundation signature check.")
-        }
-        return renderer.appendingPathComponent("Contents/MacOS/soffice")
+
+    static func selectEngine(_ url: URL) throws {
+        let selected = try selectedLocation(url)
+        _ = try OfficeEngine.verifiedExecutable(in: selected)
+        configuredBundlePath = selected.path
     }
 
     static func run(_ command: String, source: URL, destination: URL?) throws -> [URL] {
@@ -51,7 +65,7 @@ enum OfficeRenderer {
             throw FileProblem("Select a DOCX or PPTX and a supported export format.")
         }
         try Task.checkCancellation()
-        let engine = try verifiedEngine()
+        let engine = try OfficeEngine.executable(in: selectedRenderer())
         let parent = destination ?? source.deletingLastPathComponent()
         return try MediaWork.staged(under: parent) { stage in
             try render(command, source: source, engine: engine, stage: stage, parent: parent)
@@ -103,10 +117,15 @@ enum OfficeRenderer {
             }
             usleep(30_000)
         }
+        if process.terminationStatus == 78 {
+            // The worker checks the selected app again immediately before launching it.
+            _ = try OfficeEngine.verifiedExecutable(in: engine.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
+            throw FileProblem("The isolated worker could not verify the selected LibreOffice app. Choose it again in Settings.")
+        }
         try output.synchronize()
         guard process.terminationStatus == 0, let check = CGPDFDocument(pdf as CFURL),
               check.isUnlocked, (1...2000).contains(check.numberOfPages) else {
-            throw FileProblem("The sandboxed engine could not render this document. A configured engine must be accessible in Applications.")
+            throw FileProblem("The offline engine could not render this document. Check the renderer in Settings and try another document.")
         }
         let stem = source.deletingPathExtension().lastPathComponent
         let draft: URL
@@ -139,6 +158,9 @@ private enum OfficePackageInspection {
         }
         var names = Set<String>()
         var total = 0
+        var externalIDs = [String: Set<String>]()
+        var resourceUses = [String: Set<String>]()
+        var referenceCount = 0
         var storage = [UInt8](repeating: 0, count: 65_536)
         while true {
             try Task.checkCancellation()
@@ -178,12 +200,29 @@ private enum OfficePackageInspection {
                 // before the platform XML parser to keep the preflight unambiguous.
                 guard let text = String(data: data, encoding: .utf8), !text.contains("\0"),
                       !text.contains("<!DOCTYPE"), !text.contains("<!ENTITY") else { throw FileProblem("Unsupported XML declarations.") }
-                let inspector = OfficeXML()
+                let inspector = OfficeXML(relationships: name.hasSuffix(".rels"))
                 let parser = XMLParser(data: data)
                 parser.shouldProcessNamespaces = true
+                parser.shouldReportNamespacePrefixes = true
                 parser.externalEntityResolvingPolicy = .never
                 parser.delegate = inspector
                 guard parser.parse(), !inspector.rejected else { throw FileProblem("Office XML contains external, active or malformed content.") }
+                referenceCount += inspector.externalIDs.count + inspector.resourceUses.count
+                guard referenceCount <= 100_000 else { throw FileProblem("Excessive Office relationships.") }
+                if !inspector.externalIDs.isEmpty {
+                    let components = name.split(separator: "/")
+                    guard components.count >= 2, components[components.count - 2] == "_rels" else {
+                        throw FileProblem("Invalid Office relationships part.")
+                    }
+                    let owningPart = (components.dropLast(2).map(String.init) + [String(components.last!.dropLast(5))]).joined(separator: "/")
+                    externalIDs[owningPart] = inspector.externalIDs
+                }
+                if !inspector.resourceUses.isEmpty { resourceUses[name] = inspector.resourceUses }
+            }
+        }
+        for (part, identifiers) in externalIDs {
+            guard identifiers.isDisjoint(with: resourceUses[part] ?? []) else {
+                throw FileProblem("Office XML uses a hyperlink as a linked resource.")
             }
         }
         let main = source.pathExtension == "docx" ? "word/document.xml" : "ppt/presentation.xml"
@@ -192,12 +231,71 @@ private enum OfficePackageInspection {
 }
 
 private final class OfficeXML: NSObject, XMLParserDelegate {
-    var rejected = false
+    private let relationships: Bool
+    private(set) var rejected = false
+    private(set) var externalIDs = Set<String>()
+    private(set) var resourceUses = Set<String>()
+    private var namespaces = [String: [String]]()
+    private var relationshipIDs = Set<String>()
+    init(relationships: Bool) { self.relationships = relationships }
+
+    private static let types: Set<String> = [
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink"
+    ]
+    private static let active: Set<String> = [
+        "altchunk", "oleobject", "control", "ddelink", "attachedtemplate", "subdoc", "objectembed", "objectlink"
+    ]
+
+    private static let attributeNamespaces: Set<String> = [
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships"
+    ]
+    private static let wordNamespaces: Set<String> = [
+        "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"
+    ]
+    private static let drawingNamespaces: Set<String> = [
+        "http://schemas.openxmlformats.org/drawingml/2006/main", "http://purl.oclc.org/ooxml/drawingml/main"
+    ]
+    func parser(_ parser: XMLParser, didStartMappingPrefix prefix: String, toURI namespaceURI: String) {
+        namespaces[prefix, default: []].append(namespaceURI)
+    }
+    func parser(_ parser: XMLParser, didEndMappingPrefix prefix: String) {
+        _ = namespaces[prefix]?.popLast()
+        if namespaces[prefix]?.isEmpty == true { namespaces.removeValue(forKey: prefix) }
+    }
+
+    // Only the two defined hyperlink types are passive. Never resolve a relationship target.
+    private func permits(_ attributes: [String: String], namespace: String?) -> Bool {
+        guard namespace == "http://schemas.openxmlformats.org/package/2006/relationships",
+              let id = attributes["Id"], !id.isEmpty, relationshipIDs.insert(id).inserted, relationshipIDs.count <= 100_000,
+              let type = attributes["Type"], let target = attributes["Target"], !target.isEmpty else { return false }
+        let mode = attributes["TargetMode"]?.lowercased() ?? "internal"
+        if mode == "internal" {
+            return !target.hasPrefix("//") && !target.contains("\\") && URLComponents(string: target)?.scheme == nil
+        }
+        guard mode == "external", Self.types.contains(type),
+              target.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              !target.contains("\\"), let url = URLComponents(string: target, encodingInvalidCharacters: false),
+              ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil, url.url != nil else { return false }
+        externalIDs.insert(id)
+        return true
+    }
+
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String]) {
-        let active = ["altchunk","oleobject","control","ddelink","attachedtemplate","subdoc","objectembed","objectlink"]
-        if active.contains(element.lowercased()) || attributes.values.contains(where: { $0.lowercased().contains("macroenabled") }) ||
-            (element == "Relationship" && attributes["TargetMode"]?.lowercased() == "external") {
+        // A declared hyperlink must not also be referenced as an image, template or embedded object.
+        let wordLink = Self.wordNamespaces.contains(namespaceURI ?? "") && element == "hyperlink"
+        let drawingLink = Self.drawingNamespaces.contains(namespaceURI ?? "") && ["hlinkClick", "hlinkMouseOver"].contains(element)
+        for (qualifiedAttribute, value) in attributes where !relationships {
+            let pieces = qualifiedAttribute.split(separator: ":", maxSplits: 1)
+            guard pieces.count == 2, let attributeURI = namespaces[String(pieces[0])]?.last,
+                  Self.attributeNamespaces.contains(attributeURI) else { continue }
+            if pieces[1] != "id" || !(wordLink || drawingLink) { resourceUses.insert(value) }
+        }
+        if resourceUses.count > 100_000 || Self.active.contains(element.lowercased()) || attributes.values.contains(where: { $0.lowercased().contains("macroenabled") }) ||
+            (element == "Relationship" && (!relationships || !permits(attributes, namespace: namespaceURI))) {
             rejected = true
             parser.abortParsing()
         }
@@ -208,20 +306,40 @@ extension OfficeRenderer {
     static func check(fixtures: URL, destination: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: destination, withIntermediateDirectories: false)
-        guard available else {
-            guard Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String == "core" else {
-                throw FileProblem("The Office edition is missing its bundled layout engine.")
+        for name in ["strict-web", "linked-image", "linked-template", "file-link", "custom-link", "embedded-control", "mismatched-use"] {
+            let path = fixtures.appendingPathComponent("office-" + name + ".docx")
+            let original = try Data(contentsOf: path)
+            do {
+                try OfficePackageInspection.validate(path)
+                guard name == "strict-web" else { throw FileProblem("Unexpectedly accepted " + name) }
+            } catch let problem as FileProblem where name != "strict-web" && (problem.message.hasPrefix("Office XML contains external") || problem.message.contains("as a linked resource")) {
+                // All unsafe relationships/controls must fail before starting a renderer.
             }
+            guard try Data(contentsOf: path) == original else { throw FileProblem("Changed policy fixture " + name) }
+        }
+        print("Verified strict hyperlink type, remote image/template, file/custom links and embedded control policy.")
+        // Per-process override for the selected-engine acceptance run. Never write the owner's defaults.
+        if let path = ProcessInfo.processInfo.environment["TABRILO_CHECK_OFFICE_ENGINE"] {
+            guard !isOfficeEdition else { throw FileProblem("Selected-engine check requires the Core edition.") }
+            let selected = try selectedLocation(URL(fileURLWithPath: path, isDirectory: true))
+            _ = try OfficeEngine.verifiedExecutable(in: selected)
+            var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+            domain["OfficeRendererBundle"] = selected.path
+            UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+        }
+        guard available else {
+            guard !isOfficeEdition && configuredBundlePath == nil else { throw FileProblem(statusDescription) }
             do {
                 _ = try run("convert.pdf", source: fixtures.appendingPathComponent("layout.docx"), destination: destination)
-            } catch let error as FileProblem where error.message.contains("LibreOffice") {
+            } catch let error as FileProblem where error.message.hasPrefix("No renderer selected") {
                 print("Core correctly reported an unconfigured Office engine.")
                 return
             }
             throw FileProblem("Core failed to report the missing renderer.")
         }
+        print(statusDescription)
         for ext in ["docx", "pptx"] {
-            let path = fixtures.appendingPathComponent("layout." + ext)
+            let path = fixtures.appendingPathComponent("hyperlink." + ext)
             let input = try Data(contentsOf: path)
             let local = destination.appendingPathComponent("fixture." + ext)
             try input.write(to: local)
@@ -229,8 +347,12 @@ extension OfficeRenderer {
             guard let first = pdf.first, let document = PDFDocument(url: first), document.pageCount == 2,
                   let page = document.page(at: 1), let text = page.string,
                   text.contains(ext == "docx" ? "Second page" : "Second slide"),
-                  document.page(at: 0)?.string != text else {
-                throw FileProblem("Office export lost second-page content.")
+                  text.contains(ext == "docx" ? "Document link" : "Second slide link"),
+                  page.annotations.contains(where: {
+                      let target = ($0.action as? PDFActionURL)?.url ?? $0.url
+                      return target?.absoluteString == (ext == "docx" ? "http" : "https") + "://example.invalid/tabrilo/" + ext
+                  }), document.page(at: 0)?.string != text else {
+                throw FileProblem("Office export lost second-page text or its passive link.")
             }
             for format in ["png", "jpg"] {
                 guard let folder = try run("convert." + format, source: local, destination: destination).first else {
@@ -246,31 +368,6 @@ extension OfficeRenderer {
             print("Verified offline " + ext.uppercased() + " to PDF, PNG and JPEG, distinct page 2 and source preservation.")
         }
         try checkCancellation(source: fixtures.appendingPathComponent("layout.docx"), destination: destination)
-        let external = destination.appendingPathComponent("linked.docx")
-        try manager.copyItem(at: fixtures.appendingPathComponent("layout.docx"), to: external)
-        let parts = destination.appendingPathComponent("synthetic-part")
-        let rels = parts.appendingPathComponent("word/_rels")
-        try manager.createDirectory(at: rels, withIntermediateDirectories: true)
-        let link = """
-            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
-                TargetMode="External" Target="https://example.invalid/fixture.png"/>
-            </Relationships>
-            """
-        try link.write(to: rels.appendingPathComponent("document.xml.rels"), atomically: true, encoding: .utf8)
-        let zip = Process()
-        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        zip.arguments = ["-q", external.path, "word/_rels/document.xml.rels"]
-        zip.currentDirectoryURL = parts
-        try zip.run()
-        zip.waitUntilExit()
-        guard zip.terminationStatus == 0 else { throw FileProblem("Cannot prepare external relationship fixture.") }
-        do {
-            _ = try run("convert.pdf", source: external, destination: destination)
-            throw FileProblem("External resource was accepted.")
-        } catch let error as FileProblem where error.message.contains("Office XML contains external") {
-            print("External Office resource rejected during preflight.")
-        }
         let malformed = destination.appendingPathComponent("malformed.docx")
         try Data("invalid synthetic package".utf8).write(to: malformed)
         do { _ = try run("convert.pdf", source: malformed, destination: destination) }
