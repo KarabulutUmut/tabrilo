@@ -96,11 +96,16 @@ enum MacDesktopCheck {
             app.route("convert.png", urls: [file, invalid])
             let deadline = Date().addingTimeInterval(60)
             var latencies: [Double] = []
+            var capturedFrameMS: Double?
             while home.jobs.isBusy && Date() < deadline {
                 let start = ProcessInfo.processInfo.systemUptime
                 app.route("wheel", urls: [file])
                 try require(wheel.panel.isVisible, "Keyboard wheel unavailable during work.")
                 latencies.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                if capturedFrameMS == nil {
+                    try capture(wheel.panel, evidence.appendingPathComponent("wheel-during-batch.png"))
+                    capturedFrameMS = (ProcessInfo.processInfo.systemUptime - start) * 1000
+                }
                 sendKey(53, to: wheel.ring)
                 try await Task.sleep(nanoseconds: 15_000_000)
             }
@@ -197,6 +202,15 @@ enum MacDesktopCheck {
             app.route("wheel", urls: [file])
             try require(wheel.panel.isVisible, "Closing Home stopped keyboard invocation.")
             sendKey(53, to: wheel.ring)
+            func cpuTime() -> Double {
+                var usage = rusage()
+                getrusage(RUSAGE_SELF, &usage)
+                return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                    + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+            }
+            let idleStart = ProcessInfo.processInfo.systemUptime, cpuStart = cpuTime()
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            let idleElapsed = ProcessInfo.processInfo.systemUptime - idleStart
             let report: [String: Any] = [
                 "sourceRevision": Bundle.main.object(forInfoDictionaryKey: "TabriloSourceRevision") ?? "development",
                 "os": ProcessInfo.processInfo.operatingSystemVersionString,
@@ -208,7 +222,9 @@ enum MacDesktopCheck {
                 "retryPublishedOnlyCorrectedItem": true, "partialBatch": result.summary, "renderedPages": pages.count, "output": result.outputs[0].path,
                 "batchCancellationMilliseconds": cancelTime, "batchAfterCancel": cancelled.summary,
                 "initialResidentBytes": initialMemory, "finalResidentBytes": memory(), "preferenceRecovery": "passed",
-                "wheelOpenMillisecondsDuringJob": latencies, "elapsedSeconds": ProcessInfo.processInfo.systemUptime - before
+                "idleSampleSeconds": idleElapsed, "idleProcessCPUSeconds": cpuTime() - cpuStart,
+                "routedWheelToCapturedFrameDuringJobMS": capturedFrameMS as Any,
+                "wheelDispatchMillisecondsDuringJob": latencies, "elapsedSeconds": ProcessInfo.processInfo.systemUptime - before
             ]
             let bytes = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
             try bytes.write(to: evidence.appendingPathComponent("desktop.json"), options: .withoutOverwriting)

@@ -123,10 +123,10 @@ enum OfficeRenderer {
             throw FileProblem("The isolated worker could not verify the selected LibreOffice app. Choose it again in Settings.")
         }
         try output.synchronize()
-        guard process.terminationStatus == 0, let check = CGPDFDocument(pdf as CFURL),
-              check.isUnlocked, (1...2000).contains(check.numberOfPages) else {
+        guard process.terminationStatus == 0 else {
             throw FileProblem("The offline engine could not render this document. Check the renderer in Settings and try another document.")
         }
+        try validateRenderedPDF(pdf)
         let stem = source.deletingPathExtension().lastPathComponent
         let draft: URL
         let name: String
@@ -146,6 +146,15 @@ enum OfficeRenderer {
         }
         return [try MacExports.publish(draft, parent: parent, stem: name, ext: suffix)]
     }
+
+    private static func validateRenderedPDF(_ pdf: URL) throws {
+        let inspection = try PDFWork.Inspection(pdf, permitURI: OfficeLinkPolicy.permits)
+        guard !inspection.encrypted, !inspection.interactive, let check = CGPDFDocument(pdf as CFURL),
+              check.isUnlocked, check.numberOfPages == inspection.pages.count else {
+            throw FileProblem("Rendered PDF contains an unsupported action, link or document structure.")
+        }
+    }
+
 }
 
 private enum OfficePackageInspection {
@@ -200,13 +209,7 @@ private enum OfficePackageInspection {
                 // before the platform XML parser to keep the preflight unambiguous.
                 guard let text = String(data: data, encoding: .utf8), !text.contains("\0"),
                       !text.contains("<!DOCTYPE"), !text.contains("<!ENTITY") else { throw FileProblem("Unsupported XML declarations.") }
-                let inspector = OfficeXML(relationships: name.hasSuffix(".rels"))
-                let parser = XMLParser(data: data)
-                parser.shouldProcessNamespaces = true
-                parser.shouldReportNamespacePrefixes = true
-                parser.externalEntityResolvingPolicy = .never
-                parser.delegate = inspector
-                guard parser.parse(), !inspector.rejected else { throw FileProblem("Office XML contains external, active or malformed content.") }
+                let inspector = try OfficeXML.inspect(data, relationships: name.hasSuffix(".rels"))
                 referenceCount += inspector.externalIDs.count + inspector.resourceUses.count
                 guard referenceCount <= 100_000 else { throw FileProblem("Excessive Office relationships.") }
                 if !inspector.externalIDs.isEmpty {
@@ -237,7 +240,25 @@ private final class OfficeXML: NSObject, XMLParserDelegate {
     private(set) var resourceUses = Set<String>()
     private var namespaces = [String: [String]]()
     private var relationshipIDs = Set<String>()
+    private var fields = OfficeWordFields()
+    private var readingCode = false
+    private(set) var fieldError = false
     init(relationships: Bool) { self.relationships = relationships }
+
+    static func inspect(_ data: Data, relationships: Bool) throws -> OfficeXML {
+        let inspector = OfficeXML(relationships: relationships)
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.shouldReportNamespacePrefixes = true
+        parser.externalEntityResolvingPolicy = .never
+        parser.delegate = inspector
+        let parsed = parser.parse()
+        if inspector.fieldError {
+            throw FileProblem("This document contains an unsupported Word field instruction. Use a static copy or a standard web hyperlink.")
+        }
+        guard parsed, !inspector.rejected else { throw FileProblem("Office XML contains external, active or malformed content.") }
+        return inspector
+    }
 
     private static let types: Set<String> = [
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
@@ -274,17 +295,35 @@ private final class OfficeXML: NSObject, XMLParserDelegate {
         if mode == "internal" {
             return !target.hasPrefix("//") && !target.contains("\\") && URLComponents(string: target)?.scheme == nil
         }
-        guard mode == "external", Self.types.contains(type),
-              target.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
-              !target.contains("\\"), let url = URLComponents(string: target, encodingInvalidCharacters: false),
-              ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil, url.url != nil else { return false }
+        guard mode == "external", Self.types.contains(type), OfficeLinkPolicy.permits(target) else { return false }
         externalIDs.insert(id)
         return true
     }
 
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String]) {
+        if Self.wordNamespaces.contains(namespaceURI ?? "") {
+            func wordAttribute(_ name: String) -> String? {
+                for (key, value) in attributes {
+                    let pieces = key.split(separator: ":", maxSplits: 1)
+                    if pieces.count == 2, pieces[1] == name, namespaces[String(pieces[0])]?.last == namespaceURI {
+                        return value
+                    }
+                }
+                return nil
+            }
+            switch element {
+            case "fldSimple":
+                fieldError = !fields.simple(wordAttribute("instr"))
+            case "fldChar":
+                fieldError = !fields.boundary(wordAttribute("fldCharType"))
+            case "instrText", "delInstrText":
+                readingCode = true
+                fieldError = !fields.isCollecting
+            default: break
+            }
+            if fieldError { parser.abortParsing(); return }
+        }
         // A declared hyperlink must not also be referenced as an image, template or embedded object.
         let wordLink = Self.wordNamespaces.contains(namespaceURI ?? "") && element == "hyperlink"
         let drawingLink = Self.drawingNamespaces.contains(namespaceURI ?? "") && ["hlinkClick", "hlinkMouseOver"].contains(element)
@@ -300,12 +339,32 @@ private final class OfficeXML: NSObject, XMLParserDelegate {
             parser.abortParsing()
         }
     }
+
+    func parser(_ parser: XMLParser, foundCharacters text: String) {
+        if readingCode, !fields.append(text) { fieldError = true; parser.abortParsing() }
+    }
+    func parser(_ parser: XMLParser, foundCDATA data: Data) {
+        guard readingCode else { return }
+        guard let text = String(data: data, encoding: .utf8), fields.append(text) else {
+            fieldError = true
+            parser.abortParsing()
+            return
+        }
+    }
+    func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
+        if Self.wordNamespaces.contains(namespaceURI ?? ""), ["instrText", "delInstrText"].contains(element) { readingCode = false }
+    }
+    func parserDidEndDocument(_ parser: XMLParser) {
+        if !fields.finished { fieldError = true }
+    }
+
 }
 
 extension OfficeRenderer {
     static func check(fixtures: URL, destination: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: destination, withIntermediateDirectories: false)
+        try checkFieldPolicy(fixtures: fixtures, destination: destination)
         for name in ["strict-web", "linked-image", "linked-template", "file-link", "custom-link", "embedded-control", "mismatched-use"] {
             let path = fixtures.appendingPathComponent("office-" + name + ".docx")
             let original = try Data(contentsOf: path)
@@ -367,12 +426,51 @@ extension OfficeRenderer {
             guard try Data(contentsOf: local) == input else { throw FileProblem("Office fixture was modified.") }
             print("Verified offline " + ext.uppercased() + " to PDF, PNG and JPEG, distinct page 2 and source preservation.")
         }
+        let fields = fixtures.appendingPathComponent("office-word-fields.docx")
+        let bytes = try Data(contentsOf: fields)
+        guard let result = try run("convert.pdf", source: fields, destination: destination).first,
+              let document = PDFDocument(url: result), document.page(at: 1)?.string?.contains("Page 2 of 2") == true,
+              try Data(contentsOf: fields) == bytes else {
+            throw FileProblem("Ordinary Word page fields were not preserved.")
+        }
         try checkCancellation(source: fixtures.appendingPathComponent("layout.docx"), destination: destination)
         let malformed = destination.appendingPathComponent("malformed.docx")
         try Data("invalid synthetic package".utf8).write(to: malformed)
         do { _ = try run("convert.pdf", source: malformed, destination: destination) }
         catch { print("Malformed Office package rejected."); return }
         throw FileProblem("Malformed Office package was accepted.")
+    }
+
+    private static func checkFieldPolicy(fixtures: URL, destination: URL) throws {
+        var fields = OfficeWordFields()
+        guard fields.simple("DATE"), fields.simple(#"HYPERLINK "https://example.invalid/review""#),
+              !fields.simple("EXAMPLEFIELD"), !fields.simple("HYPERLINK mailto:review@example.invalid"),
+              fields.boundary("begin"), fields.append("NUM"), fields.append("PAGES"),
+              fields.boundary("separate"), fields.boundary("end"), fields.finished else {
+            throw FileProblem("Word field policy check failed.")
+        }
+        let unknownField = #"<w:fldSimple xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:instr="EXAMPLEFIELD"/>"#
+        do {
+            _ = try OfficeXML.inspect(Data(unknownField.utf8), relationships: false)
+            throw FileProblem("The Word XML preflight accepted an unsupported field.")
+        } catch let problem as FileProblem where problem.message.contains("contains an unsupported Word field") {}
+        try OfficePackageInspection.validate(fixtures.appendingPathComponent("office-word-fields.docx"))
+        let input = fixtures.appendingPathComponent("navigation.pdf")
+        guard let document = PDFDocument(url: input), let page = document.page(at: 0) else {
+            throw FileProblem("Missing PDF annotation fixture.")
+        }
+        let annotation = PDFAnnotation(bounds: CGRect(x: 12, y: 12, width: 60, height: 24), forType: .link, withProperties: nil)
+        annotation.url = URL(string: "mailto:review@example.invalid")
+        page.addAnnotation(annotation)
+        let sample = destination.appendingPathComponent("field-policy.pdf")
+        guard document.write(to: sample) else { throw FileProblem("Could not stage PDF link policy sample.") }
+        defer { try? FileManager.default.removeItem(at: sample) }
+        do { try validateRenderedPDF(sample) }
+        catch let problem as FileProblem where problem.message.hasPrefix("Rendered PDF contains an unsupported") {
+            print("Verified local Word fields, passive web fields, and rendered-PDF URI restrictions.")
+            return
+        }
+        throw FileProblem("Unexpectedly accepted a non-web Office output link.")
     }
 
     private static func checkCancellation(source: URL, destination: URL) throws {
