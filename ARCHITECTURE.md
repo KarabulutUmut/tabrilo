@@ -160,7 +160,8 @@ Local inspection emits a SHA-256 receipt report, exact identity, package sizes a
 
 Mac review packages embed their edition, channel, architecture, build and source revision. Sparkle 2 checks are manual or opt-in at startup.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
-The Office edition runs its pinned LibreOffice through a separate App Sandbox worker with a private profile and bounded file handles.
+Both editions render through a network-denied App Sandbox worker. Office bundles LibreOffice. Core verifies the selected native engine's version, signature and architecture.
+Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
 
 PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
 Main can also build and self-check an unsigned payload in the runner workspace.
@@ -179,7 +180,7 @@ Use Sparkle's documented setup for the selected signing/build configuration, inc
 Do not weaken OS security globally or remove quarantine programmatically as an installation strategy.
 Document truthful first-launch limitations after testing on a Mac; managed devices may not permit an exception.
 Apple/Windows publisher signing and cryptographic updater authenticity are separate concerns.
-Test ad-hoc updates on the Mac desktop and record permission continuity after replacement.
+For public distribution, approve a publisher route and source/material delivery, configure production feed trust, test installed updates, then authorize publication.
 
 ## Windows invocation and jobs
 

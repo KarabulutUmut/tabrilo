@@ -13,6 +13,20 @@ func macSelfCheck(_ input: URL) throws {
         spec.sector(NSPoint(x:164,y:164),count:6) == nil, spec.sector(NSPoint(x:-25,y:0),count:6) == nil,
         spec.sector(NSPoint(x:164,y:290),count:6) == 0 else { throw FileProblem("Wheel geometry or catalog mismatch.") }
 
+    try MainActor.assumeIsolated {
+        let design = try WheelDesign(spec)
+        let ring = RingView(spec, design: design)
+        let surface = WheelSurface(ring: ring)
+        surface.reviewTreatment = .frosted
+        surface.layoutSubtreeIfNeeded()
+        guard ring.bounds.width == spec.diameter, ring.superview === surface,
+              surface.treatment == .frosted || surface.treatment == .solid else {
+            throw FileProblem("The macOS 15 wheel material failed to initialize.")
+        }
+        surface.reviewTreatment = .solid
+        guard ring.solid && surface.subviews.count == 1 else { throw FileProblem("Opaque wheel fallback failed.") }
+    }
+
     let retained = ProcessInfo.processInfo.environment["TABRILO_MEDIA_EVIDENCE"].map { URL(fileURLWithPath:$0,isDirectory:true) }
     let dir = retained ?? FileManager.default.temporaryDirectory.appendingPathComponent("tabrilo-test-" + UUID().uuidString)
     // A named evidence directory must be fresh. Never clean or replace an existing path.
@@ -100,9 +114,10 @@ func macSelfCheck(_ input: URL) throws {
     if retained != nil { print("Media evidence: \(dir.path)") }
 }
 
-func makeMediaFixture(_ url: URL) throws {
+func makeMediaFixture(_ url: URL, drawing: ((CGContext) -> Void)? = nil) throws {
     let context = try MacExports.pixels(100,80,white:false)
     context.setFillColor(CGColor(srgbRed:0.8,green:0.2,blue:0.4,alpha:1)); context.fill(CGRect(x:0,y:0,width:100,height:80))
+    drawing?(context)
     guard let bitmap = context.makeImage(),let destination = CGImageDestinationCreateWithURL(url as CFURL,UTType.png.identifier as CFString,1,nil) else { throw FileProblem("Cannot create image fixture.") }
     let properties: [CFString:Any] = [kCGImagePropertyPNGDictionary:[kCGImagePropertyPNGAuthor:"PRIVATE TEST TAG"]]
     CGImageDestinationAddImage(destination,bitmap,properties as CFDictionary)

@@ -95,7 +95,7 @@ enum PDFWork {
         let trailer: Object
         let signed, encrypted, interactive, pageExtras, initialView, forms: Bool
 
-        init(_ source: URL) throws {
+        init(_ source: URL, permitURI: ((String) -> Bool)? = nil) throws {
             guard try MacExports.size(source) <= 512*1024*1024 else { throw FileProblem("PDF exceeds 512 MiB.") }
             let bytes = try MediaWork.invoke("qpdf/bin/qpdf", ["--json","--json-stream-data=none",source.path],limit:32*1024*1024)
             guard let info = try JSONSerialization.jsonObject(with:bytes) as? Object,
@@ -122,8 +122,13 @@ enum PDFWork {
                     resolve(d["/Type"]) as? String == "/Filespec" || d["/F"] != nil && d["/Length"] != nil { active = true }
                 if resolve(d["/S"]) as? String == "/URI" {
                     let target = resolve(d["/URI"]) as? String ?? ""
-                    let parsed = target.hasPrefix("u:") ? URL(string:String(target.dropFirst(2))) : nil
-                    if !["http","https"].contains(parsed?.scheme?.lowercased() ?? "") || parsed?.host?.isEmpty != false { active = true }
+                    if target.hasPrefix("u:") {
+                        let address = String(target.dropFirst(2))
+                        let parsed = URL(string: address)
+                        let allowed = permitURI?(address) ??
+                            (["http", "https"].contains(parsed?.scheme?.lowercased() ?? "") && parsed?.host?.isEmpty == false)
+                        if !allowed { active = true }
+                    } else { active = true }
                 }
                 if let opening = d["/OpenAction"] {
                     initial = true
@@ -367,4 +372,3 @@ enum PDFWork {
         return changes
     }
 }
-

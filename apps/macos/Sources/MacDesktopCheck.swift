@@ -8,7 +8,7 @@ enum MacDesktopCheck {
         if !truth { throw FileProblem(message) }
     }
 
-    private static func capture(_ window: NSWindow, _ url: URL) throws {
+    static func capture(_ window: NSWindow, _ url: URL) throws {
         guard window.isVisible, window.windowNumber > 0, !FileManager.default.fileExists(atPath: url.path) else {
             throw FileProblem("Expected a visible test window and a fresh capture path.")
         }
@@ -77,9 +77,11 @@ enum MacDesktopCheck {
             let digest = SHA256.hash(data: try Data(contentsOf: file))
             let before = ProcessInfo.processInfo.systemUptime
             try await Task.sleep(nanoseconds: 250_000_000)
+            try capture(home.panel, evidence.appendingPathComponent("home-empty.png"))
             app.route("select", urls: [file])
             try require(home.panel.isVisible && home.inputs == [file], "Home selection was lost.")
             try capture(home.panel, evidence.appendingPathComponent("home.png"))
+            try MacShortcutCheck.run(home: home, wheel: wheel, evidence: evidence)
             app.route("wheel", urls: home.inputs)
             try require(wheel.panel.isVisible && wheel.ring.labels.contains("PNG"), "Keyboard wheel did not present PDF targets.")
             let frame = wheel.panel.frame
@@ -101,6 +103,9 @@ enum MacDesktopCheck {
                 latencies.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
                 sendKey(53, to: wheel.ring)
                 try await Task.sleep(nanoseconds: 15_000_000)
+            }
+            if let feedback = NSApp.windows.first(where: { $0 is NSPanel && $0.title == "Tabrilo" && $0.isVisible }) {
+                try capture(feedback, evidence.appendingPathComponent("feedback.png"))
             }
             guard let result = home.jobs.completed.first else { throw FileProblem("No native job result.") }
             try require(result.outputs.count == 1 && result.items.count == 2 && result.items.last?.state == .failed, "Mixed batch results were lost.")
@@ -129,6 +134,33 @@ enum MacDesktopCheck {
                 try await Task.sleep(nanoseconds: 100_000_000)
                 if appearance != "System" { try capture(home.panel, evidence.appendingPathComponent("settings-" + appearance + ".png")) }
             }
+            func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
+            if let nav = allViews(host).compactMap({ $0 as? NSSegmentedControl }).first(where: { $0.accessibilityLabel() == "Settings category" }) {
+                for (i, section) in ["general", "shortcuts", "integration"].enumerated() {
+                    nav.selectedSegment = i
+                    _ = nav.sendAction(nav.action, to: nav.target)
+                    try await Task.sleep(nanoseconds: 80_000_000)
+                    try capture(home.panel, evidence.appendingPathComponent("settings-" + section + ".png"))
+                }
+            }
+            try await WheelReviewCheck.run(app: app, wheel: wheel, file: pages[0], evidence: evidence)
+            app.route("action.float", urls: [file])
+            if let shelf = NSApp.windows.first(where: { $0.title == "Float" && $0.isVisible }) {
+                try capture(shelf, evidence.appendingPathComponent("float.png"))
+                shelf.performClose(nil)
+            }
+            home.show(.settings)
+            let previousSize = home.panel.frame
+            home.panel.setContentSize(NSSize(width: 550, height: 400))
+            try capture(home.panel, evidence.appendingPathComponent("settings-narrow.png"))
+            // Exercise larger native control metrics in this isolated window without changing the owner’s OS settings.
+            for control in allViews(host).compactMap({ $0 as? NSControl }) {
+                if let font = control.font { control.font = NSFontManager.shared.convert(font, toSize: font.pointSize * 1.25) }
+            }
+            host.layoutSubtreeIfNeeded()
+            try capture(home.panel, evidence.appendingPathComponent("settings-larger-text-override.png"))
+            home.panel.setFrame(previousSize, display: true)
+            home.refresh()
             let previousAppearance = home.panel.appearance
             for (name, fileName) in [(NSAppearance.Name.accessibilityHighContrastAqua, "high-contrast-light"),
                                      (.accessibilityHighContrastDarkAqua, "high-contrast-dark")] {
@@ -138,6 +170,13 @@ enum MacDesktopCheck {
                 try capture(home.panel, evidence.appendingPathComponent(fileName + ".png"))
             }
             home.panel.appearance = previousAppearance
+            try require(home.jobs.canRetry(result), "Missing retry for unpublished failed conversion.")
+            try Data(contentsOf: file).write(to: invalid, options: .atomic)
+            try home.jobs.retry(result, at: NSEvent.mouseLocation)
+            while home.jobs.isBusy { try await Task.sleep(nanoseconds: 20_000_000) }
+            guard let retried = home.jobs.completed.first, retried.items.count == 1, retried.outputs.count == 1,
+                  retried.items.first?.name == invalid.lastPathComponent, retried.outputs.first != result.outputs.first,
+                  !home.jobs.canRetry(result) else { throw FileProblem("Retry repeated a published item or omitted its result.") }
             let batch = try (0..<16).map { i -> URL in
                 let copy = dir.appendingPathComponent("Batch-\(i).png")
                 try fm.copyItem(at: pages[i % pages.count], to: copy)
@@ -166,7 +205,7 @@ enum MacDesktopCheck {
                 "nativeHighContrastAppearances": ["light", "dark"], "jpegQualityControl": home.state.value.jpegQuality,
                 "systemReduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                 "systemReduceTransparency": NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
-                "partialBatch": result.summary, "renderedPages": pages.count, "output": result.outputs[0].path,
+                "retryPublishedOnlyCorrectedItem": true, "partialBatch": result.summary, "renderedPages": pages.count, "output": result.outputs[0].path,
                 "batchCancellationMilliseconds": cancelTime, "batchAfterCancel": cancelled.summary,
                 "initialResidentBytes": initialMemory, "finalResidentBytes": memory(), "preferenceRecovery": "passed",
                 "wheelOpenMillisecondsDuringJob": latencies, "elapsedSeconds": ProcessInfo.processInfo.systemUptime - before

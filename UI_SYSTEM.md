@@ -1,7 +1,7 @@
 # Tabrilo UI system
 
 Windows functionality is owner-accepted. Use the shared identity, geometry and native controls on Mac.
-The owner deferred visual redesign until Mac functionality is complete. See STATUS.md for native evidence.
+The owner approved glass on macOS. STATUS.md identifies the reviewed builds and physical desktop evidence.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
 ## Visual identity
@@ -27,7 +27,16 @@ Name/repository selection is not a trademark-clearance claim.
 Define borders, hover, pressed, disabled, selection, and keyboard focus as derived/explicit tokens.
 Validate actual text/control contrast in both themes; these tokens are not an accessibility certification.
 Use color with text/icons, never color alone for success, warning, destructive actions, or selection.
-A dark neutral radial surface with teal/mint selection is the default in both appearances, with its own tested text tokens.
+The Mac wheel uses one masked NSVisualEffectView with popover material and behind-window blending on macOS 15 and later.
+The tested macOS 26 NSGlassEffectView drew a faceted outer edge on the transparent panel. The masked material preserves the circular rim.
+Reduce Transparency or increased contrast selects an opaque disk.
+A graphite or light rim encloses neutral sectors. A heavier outline and teal selection identify the active command.
+Keyboard invocation briefly settles the foreground unless Reduce Motion is on. The Finder rejection scrim owns cancellation across screens.
+Each sector shows an original 24-unit vector and a short label. Accessibility exposes the full semantic command name.
+The light, dark and wheel dictionaries in shared/design/tokens.json contain colors. Material metrics live under material.
+wheel-icons.json supplies the platform-independent strokes. Opaque document canvases preserve the file's own colors.
+The WPF mapping shares geometry, command art and state hierarchy. Windows 10 needs an opaque fallback.
+DWM system backdrop types begin at Windows 11 build 22621. Material choice and native Explorer acceptance belong to the Windows pass.
 System appearance is the default; users can select Light or Dark.
 
 ## Typography and geometry
@@ -126,4 +135,5 @@ WPF reads Windows text scale and uses system colors in high contrast. Keep wheel
 Do not rely on hover-only actions or color alone. Animate briefly and respect reduced-motion settings.
 Check both light/dark themes, empty/loading/error states, long filenames, narrow windows, and 100/125/150/200% scale.
 Review screenshots from the actual native Windows app; source layouts or mock images are not runtime evidence.
-On the MacBook, repeat the same scenarios with VoiceOver, Finder, Control/Option switching and real screen captures. Shared design does not remove the need for platform-specific accessibility testing.
+On the MacBook, check Finder, Control/Option switching, keyboard focus, accessibility roles and actual packaged window captures.
+VoiceOver execution is owner-deferred. Record physical display and system-setting coverage separately from appearance overrides.

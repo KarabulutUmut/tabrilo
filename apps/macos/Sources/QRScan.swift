@@ -43,4 +43,3 @@ enum QRScan {
         return hits
     }
 }
-

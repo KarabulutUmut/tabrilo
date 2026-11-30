@@ -22,14 +22,18 @@ struct WheelSpec: Decodable {
 final class RingView: NSView {
     let spec: WheelSpec
     var labels: [String] = []
-    var symbols: [String] = []
+    let design: WheelDesign
+    var solid = false
+    var commandIDs: [String] = []
+    var fileCount = 0
     var center = ""
     var highlight: Int? { didSet { needsDisplay = true } }
     var inspect: ((NSDraggingInfo, Int?) -> Bool)?
     var drop: ((NSDraggingInfo, Int?) -> Bool)?
     var ended: ((Int) -> Void)?
     var key: ((NSEvent) -> Void)?
-    init(_ spec: WheelSpec) {
+    init(_ spec: WheelSpec, design: WheelDesign) {
+        self.design = design
         self.spec = spec
         super.init(frame: NSRect(x: 0, y: 0, width: spec.diameter, height: spec.diameter))
         registerForDraggedTypes([.fileURL])
@@ -53,36 +57,77 @@ final class RingView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { drop?(sender, slot(sender)) ?? false }
 
     override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let colors = dark ? design.dark : design.light
+        let m = design.material
         let mid = NSPoint(x: bounds.midX, y: bounds.midY)
-        NSColor(srgbRed: 0.10, green: 0.14, blue: 0.18, alpha: 1).setFill()
-        NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
+        let disk = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5))
+        let surface = dark ? design.wheel["Disk"]! : colors["Surface"]!
+        surface.withAlphaComponent(solid ? 1 : m.diskAlpha).setFill()
+        disk.fill()
+        let rim = dark ? design.wheel["Muted"]! : colors["Border"]!
+        rim.withAlphaComponent(solid ? 1 : m.rimAlpha).setStroke()
+        disk.lineWidth = 1
+        disk.stroke()
         let step = 360 / CGFloat(max(2, labels.count))
+        let largeText = NSFont.preferredFont(forTextStyle: .body, options: [:]).pointSize
+        let labelSize = max(m.labelSize, min(largeText, labels.count > 6 ? 14 : 16))
         for (index, label) in labels.enumerated() {
+            let selected = index == highlight
             let angle = 90 - CGFloat(index) * step, half = step / 2 - spec.halfGapRadians * 180 / .pi
             let sector = NSBezierPath()
-            sector.appendArc(withCenter: mid, radius: spec.outerRadius, startAngle: angle + half, endAngle: angle - half, clockwise: true)
+            sector.appendArc(withCenter: mid, radius: spec.outerRadius - 1, startAngle: angle + half, endAngle: angle - half, clockwise: true)
             sector.appendArc(withCenter: mid, radius: spec.innerRadius, startAngle: angle - half, endAngle: angle + half, clockwise: false)
             sector.close()
-            (index == highlight ? NSColor(srgbRed: 0.08, green: 0.37, blue: 0.34, alpha: 1)
-                : NSColor(srgbRed: 0.15, green: 0.20, blue: 0.26, alpha: 1)).setFill()
+            let face = selected ? (dark ? design.wheel["Selected"]! : colors["Accent"]!)
+                                : (dark ? design.wheel["Segment"]! : colors["Surface"]!)
+            face.withAlphaComponent(solid ? 1 : selected ? m.selectedAlpha : m.sectorAlpha).setFill()
             sector.fill()
-            NSColor.lightGray.setStroke()
-            sector.lineWidth = index == highlight ? 2.5 : 0.6
+            let edge = selected ? (dark ? design.wheel["Mint"]! : colors["Accent"]!) : rim
+            edge.withAlphaComponent(selected || solid ? 1 : m.rimAlpha).setStroke()
+            sector.lineWidth = selected ? m.focusWidth : 0.65
             sector.stroke()
-            let r = (spec.innerRadius + spec.outerRadius) / 2
-            drawText(symbols[index] + "\n" + label, at: NSPoint(x: mid.x + r * cos(angle * .pi / 180), y: mid.y + r * sin(angle * .pi / 180)))
+            let radius = (spec.innerRadius + spec.outerRadius) / 2
+            let point = NSPoint(x: mid.x + radius * cos(angle * .pi / 180), y: mid.y + radius * sin(angle * .pi / 180))
+            let ink = selected ? design.light["OnAccent"]! : colors["Text"]!
+            let id = commandIDs[index]
+            drawIcon(id, at: NSPoint(x: point.x, y: point.y + 8), color: selected || dark ? ink : colors["Accent"]!)
+            drawText(design.artwork.labels[id] ?? label, at: NSPoint(x: point.x, y: point.y - 13),
+                     font: .systemFont(ofSize: labelSize, weight: .semibold), color: ink)
         }
-        drawText(center, at: mid)
+        let centerPath = NSBezierPath(ovalIn: NSRect(x: mid.x - spec.innerRadius + 5, y: mid.y - spec.innerRadius + 5,
+                                                     width: spec.innerRadius * 2 - 10, height: spec.innerRadius * 2 - 10))
+        surface.withAlphaComponent(solid ? 1 : m.sectorAlpha).setFill()
+        centerPath.fill()
+        drawText(center, at: NSPoint(x: mid.x, y: mid.y + 5),
+                 font: .systemFont(ofSize: m.centerSize, weight: .semibold), color: colors["Text"]!)
+        drawText(fileCount == 1 ? "1 file" : "\(fileCount) files", at: NSPoint(x: mid.x, y: mid.y - 13),
+                 font: .systemFont(ofSize: m.labelSize), color: colors["Text"]!)
     }
-    private func drawText(_ text: String, at point: NSPoint) {
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        let attr: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: NSColor.white, .paragraphStyle: style]
-        (text as NSString).draw(in: NSRect(x: point.x - 43, y: point.y - 22, width: 86, height: 32), withAttributes: attr)
+
+    private func drawIcon(_ id: String, at point: NSPoint, color: NSColor) {
+        guard let key = design.artwork.commands[id], let lines = design.artwork.paths[key] else { return }
+        let path = NSBezierPath()
+        let scale = design.material.iconSize / 24
+        for line in lines {
+            for (index, pair) in line.enumerated() {
+                let p = NSPoint(x: point.x + (pair[0] - 12) * scale, y: point.y + (12 - pair[1]) * scale)
+                if index == 0 { path.move(to: p) } else { path.line(to: p) }
+            }
+        }
+        path.lineWidth = 1.7
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        color.setStroke()
+        path.stroke()
+    }
+
+    private func drawText(_ text: String, at point: NSPoint, font: NSFont, color: NSColor) {
+        let styled = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        let size = styled.size()
+        styled.draw(at: NSPoint(x: (point.x - size.width / 2).rounded(), y: (point.y - size.height / 2).rounded()))
     }
 }
-
 
 private final class WheelPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -104,6 +149,7 @@ private final class SectorButton: NSAccessibilityElement {
 final class DragWheel {
     let spec: WheelSpec
     let ring: RingView
+    let surface: WheelSurface
     let panel: NSPanel
     let catalog: CommandCatalog
     var dispatch: ((String, [URL]) -> Void)?
@@ -126,17 +172,19 @@ final class DragWheel {
     private var keyboard = false
     private var pasteboardGeneration = -1
 
-    init(spec: WheelSpec, catalog: CommandCatalog) {
+    init(spec: WheelSpec, catalog: CommandCatalog) throws {
         self.spec = spec
         self.catalog = catalog
         bindings = spec.bindings
-        ring = RingView(spec)
+        ring = try RingView(spec, design: WheelDesign(spec))
+        surface = WheelSurface(ring: ring)
         panel = WheelPanel(contentRect: ring.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.level = .popUpMenu
         panel.hidesOnDeactivate = false
-        panel.contentView = ring
+        panel.hasShadow = true
+        panel.contentView = surface
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         ring.setAccessibilityElement(true)
         ring.setAccessibilityRole(.group)
@@ -147,22 +195,45 @@ final class DragWheel {
             self.latchCancellation()
         }
         ring.key = { [weak self] event in self?.key(event) }
-        watch(.leftMouseDown, gesture: false) { [weak self] _ in self?.begin() }
+    }
+
+    private var finderEnabled = false
+
+    var retainingDrag: Bool { sequence != nil && Self.held }
+
+    @discardableResult
+    func setFinderMonitoring(_ enabled: Bool) -> Bool {
+        guard enabled != finderEnabled else { return true }
+        finderEnabled = enabled
+        if enabled {
+            guard watch(.leftMouseDown, gesture: false, handle: { [weak self] _ in self?.begin() }) else {
+                finderEnabled = false
+                return false
+            }
+        } else {
+            monitors.forEach(NSEvent.removeMonitor)
+            monitors.removeAll()
+            if sequence != nil && Self.held { latchCancellation() }
+            else if !keyboard { reset() }
+        }
+        return true
     }
 
     private static var held: Bool {
         CGEventSource.buttonState(.combinedSessionState, button: .left)
     }
 
-    private func watch(_ mask: NSEvent.EventTypeMask, gesture: Bool, handle: @escaping (NSEvent) -> Void) {
-        let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handle)
+    @discardableResult
+    private func watch(_ mask: NSEvent.EventTypeMask, gesture: Bool, handle: @escaping (NSEvent) -> Void) -> Bool {
+        guard let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handle) else { return false }
         let local = NSEvent.addLocalMonitorForEvents(matching: mask) { event in handle(event); return event }
         let added = [global, local].compactMap { $0 }
         if gesture { gestureMonitors += added } else { monitors += added }
+        return true
     }
 
     private func begin() {
-        guard !keyboard else { return }
+        guard !keyboard, finderEnabled, AXIsProcessTrusted() else { return }
         reset()
         previous = NSEvent.modifierFlags
         origin = NSEvent.mouseLocation
@@ -188,6 +259,10 @@ final class DragWheel {
         } else if !released {
             release(NSEvent.mouseLocation)
         }
+    }
+
+    func keyboardModifierChanged(_ modifiers: NSEvent.ModifierFlags) {
+        if keyboard { flags(modifiers) }
     }
 
     private func flags(_ flags: NSEvent.ModifierFlags) {
@@ -220,7 +295,7 @@ final class DragWheel {
     }
 
     private func acquire(_ sender: NSDraggingInfo) -> Bool {
-        guard panel.isVisible, !keyboard, !cancelled, sender.draggingSourceOperationMask.contains(.copy) else { return false }
+        guard finderEnabled, AXIsProcessTrusted(), panel.isVisible, !keyboard, !cancelled, sender.draggingSourceOperationMask.contains(.copy) else { return false }
         if let sequence { return sequence == sender.draggingSequenceNumber }
         guard !released, Self.held, let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]) as? [URL],
@@ -246,8 +321,11 @@ final class DragWheel {
             shields.append(shield)
         }
         // Only an acquired drag observes Escape. Finder still receives its original event.
-        watch(.keyDown, gesture: true) { [weak self] event in
+        guard watch(.keyDown, gesture: true, handle: { [weak self] event in
             if event.keyCode == 53 { self?.latchCancellation() }
+        }) else {
+            latchCancellation()
+            return false
         }
         panel.alphaValue = 1
         panel.orderFrontRegardless()
@@ -326,7 +404,18 @@ final class DragWheel {
         previous = NSEvent.modifierFlags
         show(at: NSEvent.mouseLocation)
         rebuild()
-        watch(.flagsChanged, gesture: true) { [weak self] in self?.flags($0.modifierFlags) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            self?.keyboardModifierChanged(event.modifierFlags)
+            return event
+        }) { gestureMonitors.append(local) }
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // Only the foreground settles. Geometry, material and input are ready immediately.
+            ring.alphaValue = 0.85
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = ring.design.material.transitionSeconds
+                ring.animator().alphaValue = 1
+            }
+        }
         panel.makeKey()
         panel.makeFirstResponder(ring)
     }
@@ -365,7 +454,8 @@ final class DragWheel {
     private func rebuild() {
         commands = entries?(mode, files) ?? []
         ring.labels = commands.map { id in catalog.commands.first { $0.id == id }?.label ?? id }
-        ring.symbols = commands.map { spec.symbols[$0] ?? "" }
+        ring.commandIDs = commands
+        ring.fileCount = files.count
         let modeName = ["Convert", "Tools", "Actions"][mode]
         ring.center = commands.isEmpty ? "No " + ["formats", "tools", "actions"][mode] : modeName
         ring.highlight = keyboard && !commands.isEmpty ? 0 : nil

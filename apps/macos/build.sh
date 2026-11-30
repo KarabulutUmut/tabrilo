@@ -34,6 +34,7 @@ iconutil -c icns -o "$contents/Resources/Tabrilo.icns" "$iconset"
 cp THIRD_PARTY_NOTICES.txt "$contents/Resources/licenses/"
 cp tests/fixtures/libarchive-COPYING.txt .tools/macos/libarchive/libarchive-notices.txt "$contents/Resources/licenses/"
 cp LICENSE "$contents/Resources/licenses/Tabrilo-LICENSE.txt"
+cp shared/design/tokens.json shared/design/wheel-icons.json shared/design/tabrilo-tray.svg "$contents/Resources/"
 cp shared/macos-dependencies.json shared/contracts/wheel.json shared/contracts/commands.json shared/contracts/formats.json "$contents/Resources/"
 cp apps/macos/Info.plist "$contents/Info.plist"
 revision=$(git rev-parse HEAD)

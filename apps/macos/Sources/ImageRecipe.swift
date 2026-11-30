@@ -142,4 +142,3 @@ struct ImageRecipe: Equatable, Sendable {
         return output
     }
 }
-

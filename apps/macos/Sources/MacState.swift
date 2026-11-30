@@ -7,7 +7,7 @@ struct RecentOutput: Codable {
 }
 
 struct MacPreferences: Codable {
-    var version = 2
+    var version = 3
     var appearance = "System"
     var keepHistory = true
     var useTray = true
@@ -15,7 +15,7 @@ struct MacPreferences: Codable {
     var showWebP = false
     var jpegQuality = 88
     var modeKeys = ["Shift", "Ctrl", "Alt"]
-    var wheelKey = "Space"
+    var shortcuts: [String: String] = [:]
     var exportDirectory: String?
     var recent: [RecentOutput] = []
 }
@@ -43,7 +43,7 @@ final class MacState {
             let data = try Data(contentsOf: file)
             guard let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let version = fields["version"] as? Int else { throw FileProblem("Invalid preferences.") }
-            guard [1, 2].contains(version) else {
+            guard [1, 2, 3].contains(version) else {
                 writable = false
                 recoveryMessage = "These preferences belong to another version. Their file is preserved."
                 return
@@ -57,8 +57,12 @@ final class MacState {
             value.showWebP = fields["showWebP"] as? Bool ?? false
             if let quality = fields["jpegQuality"] as? Int, Self.jpegQualities.contains(quality) { value.jpegQuality = quality }
             if let keys = fields["modeKeys"] as? [String], Self.validKeys(keys) { value.modeKeys = keys }
-            if let key = fields["wheelKey"] as? String, Self.wheelKeys.contains(key) { value.wheelKey = key }
-            if version == 2, let path = fields["exportDirectory"] as? String, path.hasPrefix("/") {
+            if version == 3 {
+                value.shortcuts = fields["shortcuts"] as? [String: String] ?? [:]
+            } else if let key = fields["wheelKey"] as? String, ["Space", "W", "J", "K"].contains(key) {
+                value.shortcuts["wheel"] = "Primary+Shift+" + key
+            }
+            if version >= 2, let path = fields["exportDirectory"] as? String, path.hasPrefix("/") {
                 value.exportDirectory = path
             }
             if value.keepHistory, let rows = fields["recent"] as? [[String: Any]] {
@@ -81,7 +85,6 @@ final class MacState {
     }
 
     static let jpegQualities = [70, 80, 88, 95]
-    static let wheelKeys = ["Space", "W", "J", "K"]
     static func validKeys(_ keys: [String]) -> Bool {
         keys.count == 3 && Set(keys) == Set(["Shift", "Ctrl", "Alt"])
     }

@@ -28,4 +28,3 @@ struct PasteReceiver {
         print("Native NSTextView pasted an image attachment, \(repr.pixelsWide) × \(repr.pixelsHigh).")
     }
 }
-

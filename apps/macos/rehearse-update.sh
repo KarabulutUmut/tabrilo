@@ -8,6 +8,7 @@ cd "$root"
 source_app=${1:?Pass the absolute path to a review Tabrilo.app}
 scenario=${2:-accept}
 case "$scenario" in accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
+review_version=$(plutil -extract CFBundleShortVersionString raw -o - "$source_app/Contents/Info.plist")
 edition=$(plutil -extract TabriloEdition raw -o - "$source_app/Contents/Info.plist")
 case "$edition" in core|office) ;; *) exit 2;; esac
 codesign --verify --deep --strict "$source_app"
@@ -58,11 +59,11 @@ base="http://127.0.0.1:$port"
 old=10001
 new=10002
 set_identity() {
-    app=$1; build=$2; version=$3
+    app=$1; build=$2
     p="$app/Contents/Info.plist"
     plutil -replace CFBundleIdentifier -string "$id" "$p"
     plutil -replace CFBundleVersion -string "$build" "$p"
-    plutil -replace CFBundleShortVersionString -string "$version" "$p"
+    plutil -replace CFBundleShortVersionString -string "$3" "$p"
     plutil -replace TabriloChannel -string rehearsal "$p"
     plutil -insert SUFeedURL -string "$base/feed.xml" "$p"
     plutil -insert SUPublicEDKey -string "$(cat "$work/keys/public")" "$p"
@@ -76,9 +77,11 @@ set_identity() {
     codesign --verify --deep --strict "$app"
 }
 ditto "$source_app" "$destination/Tabrilo.app"
-set_identity "$destination/Tabrilo.app" "$old" 0.1.99
+set_identity "$destination/Tabrilo.app" "$old" 0.2.0
 ditto "$source_app" "$work/new/Tabrilo.app"
-set_identity "$work/new/Tabrilo.app" "$new" 0.2.0
+set_identity "$work/new/Tabrilo.app" "$new" "$review_version"
+[ "$(plutil -extract CFBundleShortVersionString raw -o - "$destination/Tabrilo.app/Contents/Info.plist")" = 0.2.0 ]
+[ "$(plutil -extract CFBundleShortVersionString raw -o - "$work/new/Tabrilo.app/Contents/Info.plist")" = "$review_version" ]
 testbin="$destination/Tabrilo.app/Contents/MacOS/Tabrilo"
 permission_receipt() {
     open -g -n --stdout "$1" "$destination/Tabrilo.app" --args --rehearsal-permissions
@@ -114,8 +117,8 @@ esac
 cat > "$work/feed/feed.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
-<title>Isolated Tabrilo native update</title><item><title>Tabrilo $edition 0.2.0</title>
-<sparkle:version>$item_version</sparkle:version><sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+<title>Isolated Tabrilo native update</title><item><title>Tabrilo $edition $review_version</title>
+<sparkle:version>$item_version</sparkle:version><sparkle:shortVersionString>$review_version</sparkle:shortVersionString>
 <sparkle:channel>$item_channel</sparkle:channel><sparkle:minimumSystemVersion>$minimum_os</sparkle:minimumSystemVersion>
 <enclosure url="$base/$archive" $attributes type="application/octet-stream"/></item></channel></rss>
 XML
@@ -144,7 +147,12 @@ case "$scenario" in accept|cancel) [ "$actual" = "$new" ];; *) [ "$actual" = "$o
 [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
 jq -e --arg path "$destination/export.txt" '.appearance=="Dark" and any(.recent[]; .path==$path)' "$state/preferences.json" >/dev/null
 actual_hash=$(shasum -a 256 "$testbin" | cut -d' ' -f1)
-if [ "$actual" = "$new" ]; then [ "$actual_hash" = "$new_hash" ]; else [ "$actual_hash" = "$old_hash" ]; fi
+if [ "$actual" = "$new" ]; then
+    [ "$actual_hash" = "$new_hash" ]
+    [ "$(plutil -extract CFBundleShortVersionString raw -o - "$destination/Tabrilo.app/Contents/Info.plist")" = "$review_version" ]
+else
+    [ "$actual_hash" = "$old_hash" ]
+fi
 permission_receipt "$evidence/permissions-after.txt"
 env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
 codesign --verify --deep --strict "$destination/Tabrilo.app"

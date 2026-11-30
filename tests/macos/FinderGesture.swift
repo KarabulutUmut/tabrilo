@@ -150,6 +150,30 @@ func tapMode(_ code: CGKeyCode, flag: CGEventFlags) {
     key(code, down: false, flags: [], change: true)
     usleep(50000)
 }
+// Observe the acquired panel in WindowServer while the driver posts a genuine Finder drag.
+func measureAcquisition(pid: pid_t, image: URL, posting: () -> Void) throws {
+    let clock = ProcessInfo.processInfo
+    let start = clock.systemUptime
+    let sample = DispatchWorkItem {
+        let deadline = start + 2
+        while clock.systemUptime < deadline {
+            if let wheel = activeWheel(pid) {
+                let listed = clock.systemUptime
+                do {
+                    try run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(wheel.number), image.path])
+                    guard CGImageSourceCreateWithURL(image as CFURL, nil) != nil else { return }
+                    print(String(format: "Finder key post to acquired WindowServer panel %.1f ms; captured frame available %.1f ms (includes capture I/O).",
+                                 (listed - start) * 1000, (clock.systemUptime - start) * 1000))
+                } catch { print("Finder frame measurement unavailable: " + error.localizedDescription) }
+                return
+            }
+            usleep(4000)
+        }
+    }
+    DispatchQueue.global(qos: .userInitiated).async(execute: sample)
+    posting()
+    sample.wait()
+}
 func setFrame(_ window: AXUIElement, _ rect: CGRect) throws {
     var point = rect.origin, size = rect.size
     let pos = AXValueCreate(.cgPoint, &point)!, dimensions = AXValueCreate(.cgSize, &size)!
@@ -339,7 +363,11 @@ func test() throws {
             anchor = scenario == "edge" ? CGPoint(x: target.maxX - 12, y: target.midY) : normalAnchor
             print("Starting \(background ? "background" : "Home") \(scenario).")
             try start()
-            tapMode(56, flag: .maskShift)
+            if !background, scenario == "outside", CGPreflightScreenCaptureAccess() {
+                try measureAcquisition(pid: owner.processIdentifier, image: runDir.appendingPathComponent("first-acquired-frame.png")) {
+                    tapMode(56, flag: .maskShift)
+                }
+            } else { tapMode(56, flag: .maskShift) }
             for step in 1...4 {
                 mouse(.leftMouseDragged, CGPoint(x: anchor.x + Double(step), y: anchor.y))
                 usleep(50000)

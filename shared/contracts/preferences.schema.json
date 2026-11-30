@@ -6,7 +6,7 @@
   ],
   "properties": {
     "version": {
-      "enum": [1, 2]
+      "enum": [1, 2, 3]
     },
     "modeKeys": { "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true, "items": { "enum": ["Shift", "Ctrl", "Alt"] } },
     "showWebP": { "type": "boolean" },

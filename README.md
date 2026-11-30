@@ -121,11 +121,14 @@ sh apps/macos/package.sh office
 ```
 
 Packaging requires a clean source commit. Each command emits an arm64 ZIP, an app and a review receipt under `artifacts/package/macos/<commit>/<edition>`.
-Office includes LibreOffice. Core can use a matching native LibreOffice installation selected in Settings.
+Office includes LibreOffice. In Core, select the signed Apple Silicon LibreOffice 26.8.3.1 in Settings → Integration.
+Select an existing installation under /Applications or the user-owned renderer folder shown there.
 
 Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
 For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
-The app-scoped default shortcut is Command-Shift-Space. Settings offers alternate keys.
+The default wheel shortcut is Command-Shift-Space. Settings → Shortcuts changes app/editor bindings and the three mode keys.
+Settings → Integration shows Finder permission and edition ownership. Grant Accessibility if you want global Finder gestures.
+Quit one edition before opening the other. Each stores its own history and preferences. Outputs remain beside originals by default.
 Copy Path separates exact Unicode paths with a newline. Recent results stores up to 50 published references.
 Choose **Quit Tabrilo** to exit. Closing Home keeps the menu-bar app running when background mode is enabled.
 Regular packages have an unconfigured update channel. See [STATUS.md](STATUS.md) for installed rehearsal and desktop evidence.

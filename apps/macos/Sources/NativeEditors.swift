@@ -37,6 +37,8 @@ class ToolWindow: NSWindowController, NSWindowDelegate {
         feedback.setAccessibilityLabel("Status")
     }
     required init?(coder: NSCoder) { nil }
+    func canPerformEditorCommand(_ id: String) -> Bool { false }
+    func performEditorCommand(_ id: String) -> Bool { false }
     func flexible(_ view: NSView) {
         root.addArrangedSubview(view)
         view.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-24).isActive = true
@@ -152,4 +154,3 @@ private final class QRResults: ToolWindow {
         location.stringValue = String(format:"Position from lower left · x %.1f%%, y %.1f%% · %.1f%% × %.1f%%",r.minX*100,r.minY*100,r.width*100,r.height*100)
     }
 }
-

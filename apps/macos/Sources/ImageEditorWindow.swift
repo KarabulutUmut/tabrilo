@@ -150,6 +150,15 @@ final class ImageEditorWindow: ToolWindow {
     private var fields = [String:NSTextField](), toggles = [String:NSButton]()
     private let color = NSColorWell(), scroll = NSScrollView(), zoom = NSPopUpButton(), outputFormat = NSPopUpButton()
     private var loadTask: Task<Void,Never>?
+    private enum FeedbackState {
+        case ready, maskRequired, region(String), settings(String), previewError(String)
+        case processing(String), result(String), failure(String)
+    }
+    private var status: FeedbackState = .ready
+    private var requestedValidation = false
+    private var editRevision = UUID(), feedbackRevision = UUID()
+    private lazy var undoButton = EditorButton("Undo") { [weak self] in self?.history(redo: false) }
+    private lazy var redoButton = EditorButton("Redo") { [weak self] in self?.history(redo: true) }
     private var selected: Int? { canvas.selected }
     init(id: String, source: URL, destination: URL?, submit: @escaping EditorSubmit) {
         self.id = id; self.source = source; self.destination = destination; self.submit = submit
@@ -158,21 +167,35 @@ final class ImageEditorWindow: ToolWindow {
     }
     required init?(coder: NSCoder) { nil }
     func start() {
-        window?.minSize = NSSize(width:730,height:460)
+        window?.minSize = NSSize(width:620,height:460)
         comparison.selectedSegment = 0; comparison.target = self; comparison.action = #selector(compare)
         zoom.addItems(withTitles:["Fit","2×","4×"]); zoom.target = self; zoom.action = #selector(zoomChanged); zoom.setAccessibilityLabel("Canvas zoom")
-        root.addArrangedSubview(NSStackView(views:[comparison,zoom]))
+        comparison.setAccessibilityLabel("Image comparison")
+        let toolbar = NSStackView(views: [comparison, zoom, NSView(), undoButton, redoButton])
+        root.addArrangedSubview(toolbar)
+        toolbar.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -24).isActive = true
+        undoButton.isEnabled = false
+        redoButton.isEnabled = false
+        MacShortcuts.current?.bindTooltip(to: undoButton, for: "undo")
+        MacShortcuts.current?.bindTooltip(to: redoButton, for: "redo")
         let split = NSStackView(); split.alignment = .top; split.spacing = 10
         split.addArrangedSubview(canvas)
         canvas.setAccessibilityRole(.image); canvas.setAccessibilityLabel("Image editing canvas")
         controls.orientation = .vertical; controls.alignment = .leading; controls.spacing = 8
+        scroll.borderType = .bezelBorder
         let container = EditorControlsDocument(frame:.zero)
         container.addSubview(controls)
         scroll.documentView = container; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; split.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalToConstant:255).isActive = true
         flexible(split); canvas.heightAnchor.constraint(equalTo:split.heightAnchor).isActive = true
         scroll.heightAnchor.constraint(equalTo:split.heightAnchor).isActive = true
-        canvas.onChange = { [weak self] new,_ in self?.commit(new); self?.syncRegion() }
+        setStatus(.ready)
+        canvas.onChange = { [weak self] new, _ in
+            guard let self else { return }
+            if case .region = status, new != state { setStatus(.ready) }
+            commit(new)
+            syncRegion()
+        }
         canvas.onDelete = { [weak self] in self?.deleteMark() }
         let toolset: [MarkTool]
         switch id {
@@ -183,6 +206,7 @@ final class ImageEditorWindow: ToolWindow {
         default: toolset = []
         }
         if !toolset.isEmpty {
+            heading(id == "image.crop" ? "Crop region" : "Selection")
             choice.addItems(withTitles:toolset.map(\.rawValue)); choice.target = self; choice.action = #selector(toolChanged)
             addRow("Tool",choice)
             if toolset.contains(.crop) {
@@ -196,12 +220,14 @@ final class ImageEditorWindow: ToolWindow {
             toolChanged()
         }
         if ["image.edit","image.share"].contains(id) {
+            heading("Size and adjustments")
             for pair in [("Width","0"),("Height","0"),("Brightness","0"),("Contrast","1"),("Saturation","1")] { field(pair.0,pair.1) }
             controls.addArrangedSubview(NSTextField(wrappingLabelWithString:"Zero width or height preserves the aspect ratio."))
             controls.addArrangedSubview(EditorButton("Rotate 90°"){ [weak self] in guard let self else { return }; var change = state; change.turns = (change.turns+1)%4; commit(change) })
             toggle("Flip horizontally"); toggle("Flip vertically")
         }
         if ["image.frame","image.share"].contains(id) {
+            heading("Frame")
             field("Padding","0"); field("Corner radius","0"); toggle("Gradient"); toggle("Shadow")
             color.color = NSColor(srgbRed:0.09,green:0.35,blue:0.34,alpha:1); addRow("Frame color",color)
         }
@@ -209,15 +235,16 @@ final class ImageEditorWindow: ToolWindow {
             controls.addArrangedSubview(EditorButton("Apply settings"){ [weak self] in self?.applySettings() })
         }
         if id == "image.share" {
+            outputFormat.target = self; outputFormat.action = #selector(formatChanged)
             outputFormat.addItems(withTitles:["PNG · lossless","JPEG · lossy 70%","JPEG · lossy 88%","JPEG · lossy 95%"]); addRow("Output",outputFormat)
         }
         if id == "image.redact" || id == "image.share" {
             root.addArrangedSubview(NSTextField(wrappingLabelWithString:"Masks replace pixels in the exported PNG. Your original and backups remain unchanged."))
         }
-        footer.addArrangedSubview(EditorButton("Undo"){ [weak self] in self?.history(redo:false) })
-        footer.addArrangedSubview(EditorButton("Redo"){ [weak self] in self?.history(redo:true) })
         footer.addArrangedSubview(EditorButton("Copy Result"){ [weak self] in self?.output(copy:true) })
-        footer.addArrangedSubview(EditorButton("Save copy"){ [weak self] in self?.output(copy:false) })
+        let save = EditorButton("Save copy") { [weak self] in self?.output(copy: false) }
+        save.bezelColor = .controlAccentColor
+        footer.addArrangedSubview(save)
         // NSScrollView does not infer its document height from a nested stack.
         // Give the flipped document an explicit natural size and start at its top.
         for label in controls.arrangedSubviews.compactMap({$0 as? NSTextField}) {
@@ -230,16 +257,53 @@ final class ImageEditorWindow: ToolWindow {
         finish()
         let url = source
         let work = Task.detached { try MacExports.image(url) }
-        onClose = { [weak self] in work.cancel(); self?.loadTask?.cancel() }
+        onClose = { [weak self] in work.cancel(); self?.loadTask?.cancel(); self?.editRevision = UUID() }
         loadTask = Task { [weak self] in
             do {
                 let input = try await work.value; guard let self, !Task.isCancelled else { return }
-                original = input; canvas.image = input; syncRegion(); feedback.stringValue = "\(input.width) × \(input.height)"
-            } catch { self?.feedback.stringValue = error.localizedDescription }
+                original = input; canvas.image = input; syncRegion(); setStatus(.ready)
+            } catch { if !Task.isCancelled { self?.setStatus(.failure(error.localizedDescription)) } }
         }
     }
+    private func heading(_ title: String) {
+        let heading = NSTextField(labelWithString: title)
+        heading.font = .preferredFont(forTextStyle: .headline)
+        if let previous = controls.arrangedSubviews.last { controls.setCustomSpacing(16, after: previous) }
+        controls.addArrangedSubview(heading)
+    }
+    private func setStatus(_ next: FeedbackState) {
+        status = next
+        feedbackRevision = UUID()
+        let message: String
+        switch next {
+        case .ready: message = original.map { "\($0.width) × \($0.height)" } ?? "Loading image…"
+        case .maskRequired: message = "Add a redaction region first."
+        case .region(let text), .settings(let text), .previewError(let text), .processing(let text),
+             .result(let text), .failure(let text): message = text
+        }
+        feedback.stringValue = message
+    }
+    private var missingMask: Bool {
+        id == "image.redact" && !state.marks.contains { $0.tool == .redact && !$0.rect.isEmpty }
+    }
+    private func recipeChanged() {
+        editRevision = UUID()
+        switch status {
+        case .failure, .region, .settings: break
+        default: setStatus(requestedValidation && missingMask ? .maskRequired : .ready)
+        }
+        undoButton.isEnabled = !undoStates.isEmpty
+        redoButton.isEnabled = !redoStates.isEmpty
+        sync()
+        compare()
+    }
+    @objc private func formatChanged() { recipeChanged() }
     private func addRow(_ label: String, _ control: NSView) {
-        control.setAccessibilityLabel(label); let row = NSStackView(views:[NSTextField(labelWithString:label),control])
+        control.setAccessibilityLabel(label)
+        let caption = NSTextField(labelWithString: label)
+        caption.widthAnchor.constraint(equalToConstant: 94).isActive = true
+        let row = NSStackView(views: [caption, control])
+        row.alignment = .firstBaseline
         controls.addArrangedSubview(row)
     }
     private func field(_ name: String, _ value: String) {
@@ -253,17 +317,22 @@ final class ImageEditorWindow: ToolWindow {
     func history(redo: Bool) {
         if redo, let next = redoStates.popLast() { undoStates.append(state); state = next }
         else if !redo, let prev = undoStates.popLast() { redoStates.append(state); state = prev }
-        canvas.selected = nil; sync(); compare()
+        else { return }
+        canvas.selected = nil
+        recipeChanged()
     }
-    override func keyDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers?.lowercased() == "z" {
-            history(redo:event.modifierFlags.contains(.shift))
-        } else { super.keyDown(with:event) }
+    override func canPerformEditorCommand(_ id: String) -> Bool {
+        (id == "undo" && !undoStates.isEmpty) || (id == "redo" && !redoStates.isEmpty)
+    }
+    override func performEditorCommand(_ id: String) -> Bool {
+        guard id == "undo" || id == "redo" else { return false }
+        history(redo: id == "redo")
+        return true
     }
     private func commit(_ change: ImageRecipe) {
         guard change != state else { return }
         undoStates.append(state); if undoStates.count > 48 { undoStates.removeFirst() }
-        redoStates.removeAll(); state = change; sync(); compare()
+        redoStates.removeAll(); state = change; recipeChanged()
     }
     private func sync() {
         canvas.recipe = state
@@ -296,17 +365,18 @@ final class ImageEditorWindow: ToolWindow {
         let r = CGRect(x:number("X")/CGFloat(original.width),y:number("Y")/CGFloat(original.height),
                        width:number("Region width")/CGFloat(original.width),height:number("Region height")/CGFloat(original.height))
         guard [r.origin.x,r.origin.y,r.size.width,r.size.height].allSatisfy(\.isFinite), r.size.width > 0, r.size.height > 0,
-              r.minX >= 0, r.minY >= 0, r.maxX <= 1.000001, r.maxY <= 1.000001 else { feedback.stringValue = "Enter a region inside the image."; return }
+              r.minX >= 0, r.minY >= 0, r.maxX <= 1.000001, r.maxY <= 1.000001 else { setStatus(.region("Enter a region inside the image.")); return }
         var next = state
         if canvas.tool == .crop { next.crop = r }
         else if canvas.tool == .select, let selected, next.marks.indices.contains(selected) {
             let old = next.marks[selected].rect
             next.marks[selected].points = next.marks[selected].points.map { CGPoint(x:r.minX+($0.x-old.minX)*r.width/max(old.width,0.00001),y:r.minY+($0.y-old.minY)*r.height/max(old.height,0.00001)) }
         } else {
-            guard canvas.tool != .select, next.marks.count < 256 else { feedback.stringValue = "Select an existing mark."; return }
+            guard canvas.tool != .select, next.marks.count < 256 else { setStatus(.region("Select an existing mark.")); return }
             next.marks.append(ImageMark(tool:canvas.tool,points:[r.origin,CGPoint(x:r.maxX,y:r.maxY)],text:canvas.label))
             canvas.selected = next.marks.count-1
         }
+        if case .region = status { setStatus(requestedValidation && missingMask ? .maskRequired : .ready) }
         commit(next)
     }
     private func deleteMark() {
@@ -331,44 +401,88 @@ final class ImageEditorWindow: ToolWindow {
             change.flipX = toggles["Flip horizontally"]?.state == .on; change.flipY = toggles["Flip vertically"]?.state == .on
             change.gradient = toggles["Gradient"]?.state == .on; change.shadow = toggles["Shadow"]?.state == .on
             if let c = color.color.usingColorSpace(.sRGB) { change.tint = [c.redComponent,c.greenComponent,c.blueComponent] }
-            commit(change); comparison.selectedSegment = 1; compare()
-        } catch { feedback.stringValue = error.localizedDescription }
+            if case .settings = status { setStatus(.ready) }
+            comparison.selectedSegment = 1
+            if change == state { compare() } else { commit(change) }
+        } catch { setStatus(.settings(error.localizedDescription)) }
     }
     @objc private func compare() {
         previewTask?.cancel(); guard let original else { return }
         canvas.authoring = comparison.selectedSegment == 0
         if comparison.selectedSegment != 1 { canvas.image = original; canvas.needsDisplay = true; return }
+        canvas.image = nil
+        let messageAtStart = feedbackRevision
         let snapshot = state, job = Task.detached { try snapshot.render(original,previewMax:1200) }
         previewTask = Task { [weak self] in
             do {
                 let bitmap = try await withTaskCancellationHandler(operation:{ try await job.value },onCancel:{ job.cancel() })
                 if !Task.isCancelled { self?.canvas.image = bitmap }
-            } catch { if !Task.isCancelled { self?.feedback.stringValue = error.localizedDescription } }
+            } catch {
+                if !Task.isCancelled, self?.feedbackRevision == messageAtStart {
+                    self?.setStatus(.previewError(error.localizedDescription))
+                }
+            }
         }
     }
     private func output(copy: Bool) {
         guard let original else { return }
-        if id == "image.redact" && !state.marks.contains(where:{ $0.tool == .redact }) { feedback.stringValue = "Add a redaction region first."; return }
+        requestedValidation = true
+        if missingMask { setStatus(.maskRequired); return }
+        let revision = editRevision
         let recipe = state, url = source, dir = destination
         let suffix = id == "image.redact" ? " redacted" : id == "image.share" ? " share copy" : " edited"
         let quality = [1.0, 0.70, 0.88, 0.95][max(0, outputFormat.indexOfSelectedItem)]
         let jpeg = id == "image.share" && outputFormat.indexOfSelectedItem > 0 && !recipe.marks.contains { $0.tool == .redact }
         submit(copy ? "Copy processed image" : "Save processed image", nil) { [weak self] in
-            let bytes = try MacExports.encoded(recipe.render(original),type:jpeg ? .jpeg : .png,quality:quality)
-            try Task.checkCancellation()
-            if copy {
-                try DispatchQueue.main.sync {
-                    let board = NSPasteboard.general
-                    board.clearContents()
-                    guard board.setData(bytes, forType: jpeg ? NSPasteboard.PasteboardType("public.jpeg") : .png) else {
-                        throw FileProblem("The pasteboard did not accept the processed image.")
-                    }
-                    self?.feedback.stringValue = "Processed image copied."
-                }
-                return []
+            let ticket: UUID? = DispatchQueue.main.sync {
+                guard let self, self.editRevision == revision else { return nil }
+                self.setStatus(.processing(copy ? "Preparing copy…" : "Saving image…"))
+                return self.feedbackRevision
             }
-            return [try MacExports.saveBytes(bytes,source:url,destination:dir,suffix:suffix,ext:jpeg ? ".jpg" : ".png")]
+            guard let ticket else { throw FileProblem("The image changed. Choose Save copy or Copy Result again.") }
+            do {
+                let bytes = try MacExports.encoded(recipe.render(original), type: jpeg ? .jpeg : .png, quality: quality)
+                try Task.checkCancellation()
+                if copy {
+                    try DispatchQueue.main.sync {
+                        guard let self, self.editRevision == revision, self.feedbackRevision == ticket else {
+                            throw FileProblem("The image changed. Choose Copy Result again.")
+                        }
+                        let board = NSPasteboard.general
+                        board.clearContents()
+                        guard board.setData(bytes, forType: jpeg ? .init("public.jpeg") : .png) else {
+                            throw FileProblem("The pasteboard did not accept the processed image.")
+                        }
+                        self.setStatus(.result("Processed image copied."))
+                    }
+                    return []
+                }
+                let parent = dir ?? url.deletingLastPathComponent()
+                let saved = try MediaWork.staged(under: parent) { stage in
+                    let draft = stage.appendingPathComponent("output")
+                    try bytes.write(to: draft, options: .withoutOverwriting)
+                    try Task.checkCancellation()
+                    // Edits, closing and the final atomic rename are ordered on the main actor.
+                    // Rendering, validation, file writes and cleanup stay on the worker.
+                    return try DispatchQueue.main.sync {
+                        guard let self, self.editRevision == revision, self.feedbackRevision == ticket else {
+                            throw FileProblem("The image changed. Choose Save copy again.")
+                        }
+                        let saved = try MacExports.publish(draft, parent: parent,
+                            stem: url.deletingPathExtension().lastPathComponent + suffix, ext: jpeg ? ".jpg" : ".png")
+                        self.setStatus(.result("Saved " + saved.lastPathComponent))
+                        return saved
+                    }
+                }
+                return [saved]
+            } catch {
+                DispatchQueue.main.sync {
+                    if self?.editRevision == revision, self?.feedbackRevision == ticket {
+                        self?.setStatus(.failure(error is CancellationError ? "Cancelled." : error.localizedDescription))
+                    }
+                }
+                throw error
+            }
         }
     }
 }
-

@@ -7,6 +7,7 @@ struct CommandCatalog: Decodable {
         let label: String
         let scope: String
         let shortcut: String?
+        let macShortcut: String?
         let kinds: [String]
     }
 
@@ -36,7 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: MacSettings?
     private var updates: UpdateController?
     private var status: NSStatusItem?
-    private var shortcutItem: NSMenuItem?
+    private let gestureLease = FinderGestureLease()
+    private var integration: FinderIntegrationState?
+    private var permissionTimer: Timer?
     private var pasteIdentities: [URL: FileIdentity] = [:]
     private var virtualInputs: Set<URL> { Set(pasteIdentities.keys) }
     private var temporaryInputs: URL?
@@ -56,14 +59,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let url = Bundle.main.url(forResource: "wheel", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
             let spec = try JSONDecoder().decode(WheelSpec.self, from: Data(contentsOf: url))
             guard spec.version == 1, spec.actions.count == 6 else { throw CocoaError(.fileReadCorruptFile) }
-            let wheel = DragWheel(spec: spec, catalog: catalog)
+            let wheel = try DragWheel(spec: spec, catalog: catalog)
             self.wheel = wheel
             let info = Bundle.main.infoDictionary ?? [:]
             let identity = ["CFBundleShortVersionString", "TabriloEdition", "TabriloChannel", "TabriloSourceRevision"]
                 .compactMap { info[$0] as? String }.map { $0.count == 40 ? String($0.prefix(12)) : $0 }.joined(separator: " · ")
-            let home = WorkspaceWindow(state: state, jobs: jobs, identity: "Tabrilo \(identity)")
+            let home = WorkspaceWindow(state: state, jobs: jobs, design: wheel.ring.design, identity: "Tabrilo \(identity)")
             self.home = home
-            let settings = MacSettings(state: state)
+            let shortcuts: MacShortcuts
+            var shortcutProblem: String?
+            do { shortcuts = try MacShortcuts(catalog: catalog, overrides: state.value.shortcuts) }
+            catch {
+                shortcutProblem = "Shortcut defaults are active. " + error.localizedDescription
+                shortcuts = try MacShortcuts(catalog: catalog, overrides: [:])
+            }
+            MacShortcuts.current = shortcuts
+            shortcuts.invoke = { [weak self] in self?.route($0, urls: self?.home?.inputs ?? []) }
+            let settings = MacSettings(state: state, bindings: shortcuts)
             self.settings = settings
             home.settings = { settings.view() }
             home.choices = { [weak self] in self?.allCommands($0) ?? [] }
@@ -82,11 +94,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             jobs.finished = { [weak self] result, point in self?.finished(result, at: point) }
             updates = UpdateController(isBusy: { [weak self] in self?.jobs.isBusy ?? true }, report: { [weak self] in self?.say($0) })
-            installMenus(catalog)
+            try installMenus(shortcuts)
+            refreshFinderIntegration()
+            let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshFinderIntegration() }
+            }
+            timer.tolerance = 1
+            permissionTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refreshFinderIntegration),
+                                                              name: NSWorkspace.didWakeNotification, object: nil)
             applyPreferences()
             home.show()
             if !launchFiles.isEmpty { route("select", urls: launchFiles); launchFiles = [] }
-            if let problem = state.recoveryMessage { say(problem) }
+            if let problem = state.recoveryMessage ?? shortcutProblem { say(problem) }
             if desktopCheck.count == 2 {
                 Task { await MacDesktopCheck.run(app: self, home: home, wheel: wheel, fixture: desktopCheck[0], evidence: desktopCheck[1]) }
             } else if CommandLine.arguments.contains("--check-update"), info["TabriloChannel"] as? String == "rehearsal" {
@@ -95,51 +116,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch { say(error.localizedDescription) }
     }
 
-    private func installMenus(_ catalog: CommandCatalog) {
-        let main = NSMenu()
-        let tabrilo = NSMenu()
-        let file = NSMenu()
-        let edit = NSMenu()
-        let view = NSMenu()
-        func group(_ title: String, _ menu: NSMenu) {
+    private func installMenus(_ bindings: MacShortcuts) throws {
+        let main = MacMainMenu()
+        func group(_ title: String) -> NSMenu {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: title)
             main.addItem(item)
             item.submenu = menu
+            return menu
         }
-        group("Tabrilo", tabrilo)
-        group("File", file)
-        group("Edit", edit)
-        group("View", view)
+        let appMenu = group("Tabrilo"), file = group("File"), edit = group("Edit"), view = group("View")
         let tray = NSMenu()
-        func add(_ id: String, _ title: String, _ menu: NSMenu) -> NSMenuItem {
-            let binding = catalog.commands.first(where: { $0.id == id })?.shortcut ?? ""
-            let primaryKey = binding.hasPrefix("Primary+") ? String(binding.dropFirst(8)).lowercased() : ""
-            let item = menu.addItem(withTitle: title, action: #selector(menuCommand(_:)), keyEquivalent: primaryKey)
+        func add(_ id: String, _ title: String, _ menu: NSMenu, key: String = "") {
+            let item = menu.addItem(withTitle: title, action: #selector(menuCommand(_:)), keyEquivalent: key)
             item.representedObject = id
             item.target = self
-            return item
         }
-        _ = add("settings", "Settings…", tabrilo)
-        _ = add("update", "Check for updates…", tabrilo)
-        let quit = add("quit", "Quit Tabrilo", tabrilo)
-        quit.keyEquivalent = "q"
-        _ = add("open", "Choose files…", file)
+        bindings.addItem(for: "settings", title: "Settings…", to: appMenu)
+        add("update", "Check for updates…", appMenu)
+        appMenu.addItem(.separator())
+        add("quit", "Quit Tabrilo", appMenu, key: "q")
+        bindings.addItem(for: "open", title: "Choose files…", to: file)
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        for (label, sel, key) in [("Undo","undo:","z"), ("Redo","redo:","Z"), ("Cut","cut:","x"), ("Copy","copy:","c"),
-                                  ("Paste","paste:","v"), ("Select All","selectAll:","a")] {
-            edit.addItem(withTitle: label, action: NSSelectorFromString(sel), keyEquivalent: key)
+        bindings.addEditItems(to: edit)
+        bindings.addItem(for: "home", title: "Home", to: view)
+        bindings.addItem(for: "recent", title: "Recent results", to: view)
+        add("jobs", "Jobs", view)
+        bindings.addItem(for: "wheel", title: "Open wheel", to: view)
+        for (id, title) in [("home", "Home"), ("open", "Choose files…"), ("recent", "Recent results"),
+                            ("jobs", "Jobs"), ("cancel", "Cancel active job"), ("settings", "Settings…")] {
+            if bindings.display(for: id) != nil { bindings.addItem(for: id, title: title, to: tray) }
+            else { add(id, title, tray) }
         }
-        for (id, title) in [("home", "Home"), ("recent", "Recent results"), ("jobs", "Jobs")] { _ = add(id, title, view) }
-        shortcutItem = add("wheel", "Open wheel", view)
-        for (id, title) in [("home", "Home"), ("open", "Choose files…"), ("recent", "Recent results"), ("jobs", "Jobs"),
-                            ("cancel", "Cancel active job"), ("settings", "Settings…"), ("quit", "Quit Tabrilo")] {
-            _ = add(id, title, tray)
-        }
+        tray.addItem(.separator())
+        add("quit", "Quit Tabrilo", tray, key: "q")
         NSApp.mainMenu = main
-        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status?.button?.title = "Tabrilo"
+        guard let url = Bundle.main.url(forResource: "tabrilo-tray", withExtension: "svg"),
+              let image = NSImage(contentsOf: url) else { throw FileProblem("The Tabrilo menu bar artwork is missing or damaged.") }
+        image.isTemplate = true
+        image.size = NSSize(width: 18, height: 18)
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        status?.button?.image = image
+        status?.button?.setAccessibilityLabel("Tabrilo")
+        status?.button?.toolTip = "Tabrilo"
         status?.menu = tray
     }
+
+    @objc private func refreshFinderIntegration() {
+        guard let wheel, let settings else { return }
+        var current = FinderIntegrationState.read(using: gestureLease)
+        if !current.accessibility && !wheel.retainingDrag { gestureLease.release() }
+        guard integration != current else { return }
+        if !wheel.setFinderMonitoring(current.enabled) {
+            current.registrationFailed = true
+            if !wheel.retainingDrag { gestureLease.release() }
+        }
+        integration = current
+        settings.finderStatus = current
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) { refreshFinderIntegration() }
 
     private func applyPreferences() {
         let prefs = state.value
@@ -147,8 +183,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                            prefs.appearance == "Light" ? NSAppearance(named: .aqua) : nil
         wheel?.bindings = prefs.modeKeys
         status?.isVisible = prefs.useTray
-        shortcutItem?.keyEquivalent = prefs.wheelKey == "Space" ? " " : prefs.wheelKey.lowercased()
-        shortcutItem?.keyEquivalentModifierMask = [.command, .shift]
     }
 
     func application(_ app: NSApplication, open urls: [URL]) {
@@ -156,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { route("select", urls: urls) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        refreshFinderIntegration()
         home?.show()
         return true
     }
@@ -163,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuCommand(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String { route(id, urls: home?.inputs ?? []) }
     }
-    private func say(_ text: String) { feedback.show(text, at: NSEvent.mouseLocation) }
+    private func say(_ text: String) { feedback.show(text, at: NSEvent.mouseLocation, persistent: true) }
 
     private func folder(_ prompt: String) -> URL? {
         let dialog = NSOpenPanel()
@@ -308,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let output = destination
         if NativeEditors.present(id, urls: urls, destination: output, submit: { [weak self] title, input, run in
-            do { try self?.jobs.submit(title, items: [WorkItem(name: title, compressionSource: input, run: run)], origin: origin) }
+            do { try self?.jobs.submit(title, items: [WorkItem(name: title, compressionSource: input, canRetry: false, run: run)], origin: origin) }
             catch { self?.say(error.localizedDescription) }
         }, notify: { [weak self] in self?.say($0) }) { return }
 
@@ -319,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let jpegQuality = Double(state.value.jpegQuality) / 100
         let items = urls.map { source -> WorkItem in
             let office = isOffice(source)
-            return WorkItem(name: source.lastPathComponent, compressionSource: id.hasSuffix(".compress") ? source : nil) {
+            return WorkItem(name: source.lastPathComponent, compressionSource: id.hasSuffix(".compress") ? source : nil, canRetry: id != "action.move") {
                 let parent = output ?? source.deletingLastPathComponent()
                 if id == "action.move" { return [try MacMove.transfer(source, to: parent)] }
                 if id == "archive.extract" { return [try MacArchive.extract(source, to: parent)] }
@@ -335,9 +370,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let failure = result.items.first(where: { $0.state == .failed }) { summary += "\n" + failure.detail }
         do { try state.record(result.outputs, operation: result.label) }
         catch { summary += "\n" + error.localizedDescription }
+        home?.updateRecentOutput()
         if home?.page == .recent || home?.page == .jobs { home?.refresh() }
         let outputs = result.outputs
-        feedback.show(summary, at: point, button: outputs.isEmpty ? "Details" : "Reveal") { [weak self] in
+        feedback.show(summary, at: point, button: outputs.isEmpty ? "Details" : "Reveal",
+                      persistent: result.items.contains { $0.state == .failed || $0.state == .cancelled }) { [weak self] in
             if outputs.isEmpty { self?.home?.show(.jobs) } else { self?.route("reveal", urls: outputs) }
         }
         if terminating { NSApp.reply(toApplicationShouldTerminate: true) }
@@ -355,7 +392,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
     func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         wheel?.stop()
+        gestureLease.release()
         for (file, identity) in pasteIdentities {
             var info = stat()
             if lstat(file.path, &info) == 0 && FileIdentity(info) == identity { _ = unlink(file.path) }
@@ -368,6 +408,32 @@ let args = CommandLine.arguments
 if args.count == 2 && args[1] == "--rehearsal-permissions",
    Bundle.main.object(forInfoDictionaryKey: "TabriloChannel") as? String == "rehearsal" {
     print("Accessibility=\(AXIsProcessTrusted()) InputMonitoring=\(CGPreflightListenEventAccess())")
+} else if args.count == 4 && args[1] == "--edition-lease-check" && args[2].hasPrefix("/") &&
+          ["hold", "try"].contains(args[3]) {
+    // Exercise both packaged identities against a disposable lease, without modifying TCC.
+    let directory = URL(fileURLWithPath: args[2], isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
+    let parent = directory.deletingLastPathComponent()
+    let temporaryRoots = [FileManager.default.temporaryDirectory, URL(fileURLWithPath: "/tmp", isDirectory: true)]
+        .map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
+    guard directory.lastPathComponent == "test-lease", parent.lastPathComponent.hasPrefix("tabrilo-switch."),
+          temporaryRoots.contains(parent.deletingLastPathComponent().path),
+          (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { exit(2) }
+    let lease = FinderGestureLease(directory: directory)
+    switch lease.acquire() {
+    case .otherEdition: print("occupied")
+    case .unavailable: exit(1)
+    case .owned:
+        FileHandle.standardOutput.write(Data("owned\n".utf8))
+        if args[3] == "hold" {
+            let release = directory.appendingPathComponent("finish").path
+            let deadline = ProcessInfo.processInfo.systemUptime + 20
+            while !FileManager.default.fileExists(atPath: release) && ProcessInfo.processInfo.systemUptime < deadline {
+                usleep(25_000)
+            }
+            if !FileManager.default.fileExists(atPath: release) { exit(1) }
+        }
+        lease.release()
+    }
 } else if args.count == 3 && args[1] == "--editor-check" {
     MainActor.assumeIsolated { runEditorCheck(URL(fileURLWithPath: args[2])) }
 } else if args.count == 3 && args[1] == "--self-check" {

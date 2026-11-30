@@ -9,7 +9,13 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     private let table = NSTableView(), preview = NSImageView(), controls = NSStackView()
     private let mode = NSPopUpButton(), format = NSPopUpButton(), orientation = NSPopUpButton(), fit = NSPopUpButton()
     private let value = NSTextField(string:""), author = NSTextField(string:""), dpi = NSTextField(string:"150")
-    private var pages = [PageChoice](), undo = [[PageChoice]](), redo = [[PageChoice]]()
+    private let board = PageBoard()
+    private var usesBoard: Bool { ["pdf.organize", "pdf.merge", "image.pdf"].contains(id) }
+    private var selection: IndexSet { usesBoard ? board.selectedPages : table.selectedRowIndexes }
+    private var editingButtons = [String: NSButton]()
+    private var pages = [PageChoice]()
+    private struct Arrangement { let pages: [PageChoice]; let selection: IndexSet }
+    private var undo = [Arrangement](), redo = [Arrangement]()
     private var loadTask: Task<Void,Never>?, loaded = false
     private var pdfInputs: PDFWork.Inputs
     private var thumbnails = NSCache<NSString,NSImage>(), thumbnailJobs = [Int:Task<Void,Never>]()
@@ -22,23 +28,55 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     }
     required init?(coder: NSCoder) { nil }
     func start() {
-        let name = NSTableColumn(identifier:.init("page")); name.title = "Page order"
-        table.addTableColumn(name); table.headerView = nil; table.rowHeight = 52; table.dataSource = self; table.delegate = self
-        table.allowsMultipleSelection = true; table.setAccessibilityLabel("Pages")
-        let list = NSScrollView(); list.documentView = table; list.hasVerticalScroller = true
-        let content = NSStackView(views:[list,preview]); content.alignment = .centerY
-        list.widthAnchor.constraint(equalTo:content.widthAnchor,multiplier:0.45).isActive = true
-        list.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
-        preview.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
-        preview.imageScaling = .scaleProportionallyUpOrDown; preview.setAccessibilityLabel("Selected page preview")
-        flexible(content); controls.orientation = .vertical; controls.alignment = .leading; root.addArrangedSubview(controls)
-        if ["pdf.organize","pdf.merge","image.pdf"].contains(id) {
-            let row = NSStackView()
-            for title in ["Up","Down","Duplicate","Remove","Insert…","Undo","Redo"] {
-                row.addArrangedSubview(EditorButton(title){ [weak self] in self?.edit(title) })
+        controls.orientation = .vertical
+        controls.alignment = .leading
+        if usesBoard {
+            let scroll = NSScrollView()
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.borderType = .bezelBorder
+            scroll.documentView = board.view
+            board.view.autoresizingMask = [.width]
+            board.onSelection = { [weak self] in self?.updateControls() }
+            board.onMove = { [weak self] rows, index in self?.move(rows, before: index) }
+            board.view.onCommand = { [weak self] in self?.edit($0) }
+            board.thumbnail = { [weak self] choice in
+                guard let self else { return nil }
+                let imageMode = self.id == "image.pdf", input = self.pdfInputs[choice.source]
+                return { try Self.bitmap(choice, image: imageMode, input: input, edge: 236) }
             }
-            if id != "image.pdf" { row.addArrangedSubview(EditorButton("Rotate"){ [weak self] in self?.edit("Rotate") }) }
+            flexible(scroll)
+        } else {
+            let name = NSTableColumn(identifier:.init("page")); name.title = "Page order"
+            table.addTableColumn(name); table.headerView = nil; table.rowHeight = 52; table.dataSource = self; table.delegate = self
+            table.allowsMultipleSelection = true; table.setAccessibilityLabel("Pages")
+            let list = NSScrollView(); list.documentView = table; list.hasVerticalScroller = true
+            let content = NSStackView(views:[list,preview]); content.alignment = .centerY
+            list.widthAnchor.constraint(equalTo:content.widthAnchor,multiplier:0.45).isActive = true
+            list.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
+            preview.heightAnchor.constraint(equalTo:content.heightAnchor).isActive = true
+            preview.imageScaling = .scaleProportionallyUpOrDown; preview.setAccessibilityLabel("Selected page preview")
+            flexible(content)
+        }
+        root.addArrangedSubview(controls)
+        if usesBoard {
+            let row = NSStackView()
+            let reorder = [("Up", "Earlier"), ("Down", "Later"), ("Duplicate", "Duplicate"),
+                           ("Remove", "Remove"), ("Insert…", "Insert…")]
+            let actions = id == "image.pdf" ? reorder : reorder + [("Rotate", "Rotate 90°")]
+            for (command, label) in actions + [("Undo", "Undo"), ("Redo", "Redo")] {
+                let button = EditorButton(label) { [weak self] in self?.edit(command) }
+                editingButtons[command] = button
+                if ["Undo", "Redo"].contains(command) { footer.addArrangedSubview(button) }
+                else { row.addArrangedSubview(button) }
+            }
+            editingButtons["Up"]?.toolTip = "Move the selected pages earlier (⌥←)"
+            editingButtons["Down"]?.toolTip = "Move the selected pages later (⌥→)"
+            editingButtons["Remove"]?.toolTip = "Remove selected pages (Delete)"
+            MacShortcuts.current?.bindTooltip(to: editingButtons["Undo"], for: "undo")
+            MacShortcuts.current?.bindTooltip(to: editingButtons["Redo"], for: "redo")
             controls.addArrangedSubview(row)
+            updateControls()
         }
         if ["pdf.split","pdf.organize","pdf.merge"].contains(id) { controls.addArrangedSubview(discardInitial) }
         if id == "pdf.split" {
@@ -75,6 +113,7 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         load(urls,initial:true)
         onClose = { [weak self] in
             self?.loadTask?.cancel()
+            self?.board.stop()
             self?.thumbnailJobs.values.forEach { $0.cancel() }
             self?.pdfInputs = PDFWork.Inputs()
         }
@@ -85,7 +124,7 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     }
     private func load(_ sources: [URL], initial: Bool) {
         let imageMode = id == "image.pdf", metadata = id == "pdf.metadata"
-        feedback.stringValue = "Reading pages…"; loaded = false
+        loaded = false; updateControls(); feedback.stringValue = "Reading pages…"
         let existing = pdfInputs
         let work = Task.detached { () throws -> ([PageChoice],String,PDFWork.Inputs) in
             var inputs = existing
@@ -111,14 +150,57 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
                 guard !Task.isCancelled, let self else { return }
                 guard pages.count + choices.count <= 2000 else { throw FileProblem("Page selection exceeds 2,000.") }
                 if !initial { record() }
-                let index = initial ? 0 : max(0,table.selectedRow+1)
+                let index = initial ? 0 : (selection.last.map { $0 + 1 } ?? pages.count)
                 pdfInputs = inputs
-                pages.insert(contentsOf:choices,at:index); loaded = true; reload(IndexSet(integer:index)); feedback.stringValue = details
-            } catch { self?.loaded = self?.pages.isEmpty == false; self?.feedback.stringValue = error.localizedDescription }
+                pages.insert(contentsOf:choices,at:index); loaded = true
+                reload(initial ? IndexSet(integer: 0) : IndexSet(integersIn: index..<(index + choices.count)))
+                if !usesBoard { feedback.stringValue = details }
+            } catch { if !Task.isCancelled { self?.loaded = self?.pages.isEmpty == false; self?.updateControls(); self?.feedback.stringValue = error.localizedDescription } }
         }
     }
-    private func record() { undo.append(pages); if undo.count > 32 { undo.removeFirst() }; redo.removeAll() }
+    private var arrangement: Arrangement { Arrangement(pages: pages, selection: selection) }
+
+    private func record() {
+        undo.append(arrangement)
+        if undo.count > 32 { undo.removeFirst() }
+        redo.removeAll()
+    }
+
+    private func updateControls() {
+        guard usesBoard else { return }
+        let selected = selection
+        for button in editingButtons.values { button.isEnabled = loaded }
+        editingButtons["Up"]?.isEnabled = loaded && (selected.first ?? 0) > 0
+        editingButtons["Down"]?.isEnabled = loaded && (selected.last ?? pages.count) < pages.count - 1
+        editingButtons["Duplicate"]?.isEnabled = loaded && !selected.isEmpty && selected.count + pages.count <= 2000
+        editingButtons["Remove"]?.isEnabled = loaded && !selected.isEmpty && selected.count < pages.count
+        editingButtons["Rotate"]?.isEnabled = loaded && !selected.isEmpty
+        editingButtons["Undo"]?.isEnabled = loaded && !undo.isEmpty
+        editingButtons["Redo"]?.isEnabled = loaded && !redo.isEmpty
+        if loaded { feedback.stringValue = "\(pages.count) pages · \(selected.count) selected" }
+    }
+    override func canPerformEditorCommand(_ id: String) -> Bool {
+        usesBoard && loaded && ((id == "undo" && !undo.isEmpty) || (id == "redo" && !redo.isEmpty))
+    }
+    override func performEditorCommand(_ id: String) -> Bool {
+        guard usesBoard, ["undo", "redo"].contains(id) else { return false }
+        edit(id == "undo" ? "Undo" : "Redo")
+        return true
+    }
+    private func move(_ indices: IndexSet, before destination: Int) {
+        guard loaded, let last = indices.last, last < pages.count, (0...pages.count).contains(destination) else { return }
+        let insertion = destination - indices.count(in: 0..<destination)
+        var reordered = pages
+        let moving = indices.map { pages[$0] }
+        for index in indices.reversed() { reordered.remove(at: index) }
+        reordered.insert(contentsOf: moving, at: insertion)
+        guard reordered != pages else { return }
+        record()
+        pages = reordered
+        reload(IndexSet(integersIn: insertion..<(insertion + moving.count)))
+    }
     private func reload(_ selection: IndexSet) {
+        if usesBoard { board.display(pages, selection: selection); return }
         thumbnailJobs.values.forEach { $0.cancel() }; thumbnailJobs.removeAll()
         table.reloadData(); table.selectRowIndexes(selection,byExtendingSelection:false)
     }
@@ -169,15 +251,19 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
     }
     private func edit(_ command: String) {
         guard loaded else { return }
-        let selected = table.selectedRowIndexes
+        let selected = selection
         if command == "Insert…" {
             let picker = NSOpenPanel(); picker.allowsMultipleSelection = true; picker.canChooseDirectories = false
             if picker.runModal() == .OK { load(picker.urls,initial:false) }; return
         }
         if command == "Undo" || command == "Redo" {
-            if command == "Undo", let prior = undo.popLast() { redo.append(pages); pages = prior }
-            if command == "Redo", let next = redo.popLast() { undo.append(pages); pages = next }
-            reload(IndexSet(integer:0)); return
+            let prior: Arrangement
+            if command == "Undo", let saved = undo.popLast() { redo.append(arrangement); prior = saved }
+            else if command == "Redo", let saved = redo.popLast() { undo.append(arrangement); prior = saved }
+            else { return }
+            pages = prior.pages
+            reload(prior.selection)
+            return
         }
         guard let first = selected.first, let last = selected.last else { return }
         if command == "Remove" && selected.count == pages.count || command == "Duplicate" && selected.count + pages.count > 2000 { return }
@@ -255,4 +341,3 @@ final class PageEditor: ToolWindow, NSTableViewDataSource, NSTableViewDelegate {
         } catch { feedback.stringValue = error.localizedDescription }
     }
 }
-

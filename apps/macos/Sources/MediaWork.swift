@@ -60,4 +60,3 @@ enum MediaWork {
         return try work(stage)
     }
 }
-
