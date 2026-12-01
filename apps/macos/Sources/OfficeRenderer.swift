@@ -9,7 +9,7 @@ enum OfficeRenderer {
     private static var worker: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OfficeWorker.app")
     }
-    private static let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.app")
+    private static let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.bundle")
 
     static var statusDescription: String {
         do {

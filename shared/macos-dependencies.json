@@ -17,7 +17,7 @@
       "version": "26.8.3.1",
       "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
       "sha256": "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988",
-      "license": "MPL-2.0 and engine component terms shipped in LibreOffice.app/Contents/Resources/LICENSE and NOTICE",
+      "license": "MPL-2.0 and engine component terms shipped in LibreOffice.bundle/Contents/Resources/LICENSE and NOTICE",
       "sourceCommit": "861effc5289d539f15c4c18d1ba8579ffd78728b",
       "source": "packaging/licenses/LibreOffice-sources.json",
       "required": true,

@@ -60,6 +60,8 @@ plutil -insert CFBundleVersion -string "$build" "$w"
 plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
 xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Sources/OfficeEngine.swift apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
 sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
+# Keep upstream signed contents intact and exclude the private renderer from Open With.
+mv "$worker/Contents/Helpers/LibreOffice.app" "$worker/Contents/Helpers/LibreOffice.bundle"
 cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
 codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
 archive="$root/.tools/macos/libarchive"

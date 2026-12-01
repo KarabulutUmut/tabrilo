@@ -8,7 +8,7 @@ temp_root=$(cd "${TMPDIR:-/tmp}" && pwd -P)
 case "$(basename "$work")" in tabrilo-install.*) ;; *) exit 2;; esac
 bundle="$work/Tabrilo.app"
 [ -f "$work/file-list" ] && [ -O "$work" ] && [ ! -L "$bundle" ] || exit 2
-engine="$bundle/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app"
+engine="$bundle/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.bundle"
 binary="$bundle/Contents/MacOS/Tabrilo"
 [ "$(cd "$engine" && pwd -P)" = "$engine" ] || exit 2
 [ ! -L "$engine/Contents/Resources/NOTICE" ] || exit 2

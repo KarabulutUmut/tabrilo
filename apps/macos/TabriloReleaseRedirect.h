@@ -4,7 +4,8 @@
 // storage hop only on the archive transfer, never on a feed or a later hop.
 NS_INLINE BOOL TabriloAllowsReleaseRedirect(NSURL *original, NSURL *current, NSURL *next)
 {
-    if (!original || !current || !next || ![original.absoluteString isEqualToString:current.absoluteString]) return NO;
+    NSString *source = original.absoluteString, *hop = current.absoluteString;
+    if (!source || !hop || !next || ![source isEqualToString:hop]) return NO;
     NSURLComponents *from = [NSURLComponents componentsWithURL:current resolvingAgainstBaseURL:NO];
     NSURLComponents *to = [NSURLComponents componentsWithURL:next resolvingAgainstBaseURL:NO];
     if (![from.scheme isEqualToString:@"https"] || ![from.host isEqualToString:@"github.com"]

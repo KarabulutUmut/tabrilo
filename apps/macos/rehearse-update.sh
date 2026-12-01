@@ -108,7 +108,7 @@ sys.path.insert(0, sys.argv[1])
 from promote_review import extract
 extract(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
 PYOLD
-    [ ! -e "$work/old/Tabrilo.app/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app" ]
+    [ ! -e "$work/old/Tabrilo.app/Contents/Helpers/OfficeWorker.app/Contents/Helpers" ]
     shasum -a 256 "$work/old/Tabrilo.app/Contents/MacOS/Tabrilo" "$source_app/Contents/MacOS/Tabrilo" > "$evidence/source-executables.txt"
     ditto "$work/old/Tabrilo.app" "$destination/Tabrilo.app"
 else
