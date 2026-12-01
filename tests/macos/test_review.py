@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/macos"))
 from migrate_profile import merge, migrate, profile
-from promote_review import owned
+from promote_review import owned, packaged_renderer
 from clean_review import package_rows
 from unittest.mock import patch
 import hashlib
@@ -59,6 +59,22 @@ class OwnerReview(unittest.TestCase):
             with patch("clean_review.PACKAGES", packages), patch("promote_review.PACKAGES", packages):
                 rows = package_rows(set(revisions[1:3]), "*/core/review.json", older_than=3)
             self.assertEqual([(r["source"], r["action"]) for r in rows], [(revisions[0], "archive"), (revisions[1], "keep")])
+
+    def test_renderer_layout_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp).resolve()
+            helpers = app / "Contents/Helpers/OfficeWorker.app/Contents/Helpers"
+            helpers.mkdir(parents=True)
+            legacy, private = helpers / "LibreOffice.app", helpers / "LibreOffice.bundle"
+            legacy.mkdir()
+            self.assertEqual(packaged_renderer(app, {}), legacy)
+            with self.assertRaises(ValueError):
+                packaged_renderer(app, {"rendererBundle": private.name})
+            private.mkdir()
+            with self.assertRaises(ValueError):
+                packaged_renderer(app, {})
+            legacy.rmdir()
+            self.assertEqual(packaged_renderer(app, {"rendererBundle": private.name}), private)
 
     def test_symlink_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:

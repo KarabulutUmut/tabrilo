@@ -59,6 +59,18 @@ def bundle_info(app):
     return plistlib.loads(owned(app / "Contents/Info.plist").read_bytes())
 
 
+def packaged_renderer(app, raw):
+    helpers = app / "Contents/Helpers/OfficeWorker.app/Contents/Helpers"
+    # Early review receipts predate the private bundle name. Accept exactly one
+    # historical layout, still covered by the signed app and receipt's archive digest.
+    names = ("LibreOffice.app", "LibreOffice.bundle")
+    present = [helpers / name for name in names if os.path.lexists(helpers / name)]
+    require(len(present) == 1, "Missing or ambiguous bundled renderer")
+    if "rendererBundle" in raw:
+        require(raw["rendererBundle"] == present[0].name == "LibreOffice.bundle", "Renderer layout differs from receipt")
+    return owned(present[0])
+
+
 def check_bundle(app, raw):
     owned(app)
     p = bundle_info(app)
@@ -70,7 +82,7 @@ def check_bundle(app, raw):
                     LSMinimumSystemVersion="15.0")
     if raw.get("renderer") == "bundled":
         expected["TabriloRenderer"] = "bundled"
-        renderer = owned(app / "Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.bundle")
+        renderer = packaged_renderer(app, raw)
         pin = json.loads(owned(app / "Contents/Resources/macos-dependencies.json").read_bytes())["assets"]["office"]
         require(bundle_info(renderer).get("CFBundleVersion") == pin["version"], "Incorrect bundled renderer version")
         subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R",
