@@ -89,6 +89,8 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                     Interlocked.Increment(ref count);
                 }
             });
+            var expectSolid = SystemParameters.HighContrast || Environment.GetEnvironmentVariable("TABRILO_EXPECT_SOLID") == "1";
+            var treatments = new HashSet<string>();
             var timings = new List<double>();
             var displayDpi = new Dictionary<string, uint>();
             var memoryBefore = Environment.WorkingSet;
@@ -107,6 +109,10 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                     bounds.Right > area.Right || bounds.Bottom > area.Bottom) throw new InvalidOperationException("Wheel extends past monitor work area.");
                 await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 timings.Add(clock.Elapsed.TotalMilliseconds);
+                var treatment = System.Windows.Automation.AutomationProperties.GetHelpText(wheel);
+                if (treatment is not ("System acrylic wheel" or "Solid wheel") || expectSolid && treatment != "Solid wheel")
+                    throw new InvalidOperationException("Wheel did not honor the effective material setting.");
+                treatments.Add(treatment);
                 if (Keyboard.FocusedElement is not Button) throw new InvalidOperationException("No focused wheel action.");
                 if (i < 3) await Save(wheel, "wheel-" + mode);
                 wheel.Close();
@@ -124,7 +130,7 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 progress.Finish("Cancelled");
                 if (count is 0 or 200) throw new InvalidOperationException("The load did not overlap cancellation.");
                 var report = new { build = App.BuildName, wheelCount = timings.Count, medianMs = timings.Order().ElementAt(12),
-                maxMs = timings.Max(), completedEncodes = count, cancelMs = cancelled.Elapsed.TotalMilliseconds,
+                treatments, maxMs = timings.Max(), completedEncodes = count, cancelMs = cancelled.Elapsed.TotalMilliseconds,
                 workingSetBefore = memoryBefore, workingSetAfter = Environment.WorkingSet, highContrast = SystemParameters.HighContrast,
                 displays = System.Windows.Forms.Screen.AllScreens.Select(s => new { s.DeviceName, s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height, dpi = displayDpi[s.DeviceName] }) };
                 File.WriteAllText(Path.Combine(evidence, "desktop.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

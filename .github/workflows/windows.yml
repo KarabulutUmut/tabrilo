@@ -92,6 +92,9 @@ jobs:
         id: tests
         shell: pwsh
         run: ./scripts/test.ps1 -Configuration Release
+      - name: Reject an update before download on a small NTFS test image
+        shell: pwsh
+        run: ./scripts/test-update-space.ps1
       - name: Cancel an active native directory move between distinct volumes and retry
         shell: pwsh
         run: |
@@ -102,6 +105,21 @@ jobs:
           if (!$target) { throw 'The hosted transfer test requires two filesystem volumes.' }
           $testRoot = New-Item -ItemType Directory -Path "$($target.DriveLetter):/Tabrilo-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           Invoke-TabriloDotnet @('run','--project',$TabriloProjects.Tests,'-c','Release','--no-build','--','--folder-transfer',$testRoot.FullName)
+      - name: Verify the solid fallback with Windows transparency disabled
+        shell: pwsh
+        run: |
+          $path = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize'
+          if (!(Test-Path $path)) { $null = New-Item -Path $path -Force }
+          $prior = Get-ItemPropertyValue $path -Name EnableTransparency -ErrorAction SilentlyContinue
+          try {
+            New-ItemProperty $path -Name EnableTransparency -Value 0 -PropertyType DWord -Force | Out-Null
+            $env:TABRILO_EXPECT_SOLID = '1'
+            ./scripts/test-desktop.ps1
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            if ($null -eq $prior) { Remove-ItemProperty $path -Name EnableTransparency }
+            else { Set-ItemProperty $path -Name EnableTransparency -Value $prior }
+          }
       - name: Exercise high contrast on the disposable desktop
         if: '!cancelled() && steps.tests.outcome == ''success'''
         shell: pwsh
@@ -165,8 +183,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $process = Start-Process -FilePath $app.FullName -ArgumentList '--self-check' -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-          'Unsigned development/test payload passed its self-check. Desktop UI and installation require separate tests.' >> $env:GITHUB_STEP_SUMMARY
           $setup = Get-ChildItem 'artifacts/package/local' -Recurse -Filter '*-Setup.exe'
           ./scripts/prepare-release.ps1 -Installer $setup.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/test-office-integrity.ps1 -Payload $app.DirectoryName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          'Full x64 installer and receipt verified. Missing and corrupt Office workers were rejected.' >> $env:GITHUB_STEP_SUMMARY
           # Keep the installer on the runner pending redistribution review.

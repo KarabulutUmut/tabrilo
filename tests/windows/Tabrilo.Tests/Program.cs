@@ -31,6 +31,11 @@ if (args is ["--folder-transfer", var volumeRoot])
     return 0;
 }
 var qpdf = Path.Combine(repository, ".tools", "qpdf", "qpdf-12.4.2-msvc64", "bin", "qpdf.exe");
+if (args is ["--update-trust"])
+{
+    await UpdateTrust();
+    return 0;
+}
 if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
 {
     var result = await Images.ProcessAsync(heicPath, new(ImageFormat.Png), default);
@@ -770,6 +775,23 @@ async Task UpdateTrust()
         Require(!Directory.EnumerateFiles(Path.Combine(folder, "Updates")).Any(), "incomplete download cleanup");
         using var wrongSigner = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
             new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = bytes }));
+        if (Environment.GetEnvironmentVariable("TABRILO_TEST_SMALL_VOLUME") is { Length: > 0 } smallVolume)
+        {
+            try { await updates.DownloadAsync(valid!, smallVolume, default); throw new Exception("Insufficient update space accepted."); }
+            catch (IOException error) when (error.Message.StartsWith("Free disk space for the installer", StringComparison.Ordinal)) { }
+            Require(!Directory.EnumerateFileSystemEntries(Path.Combine(smallVolume, "Updates")).Any(), "low-space rejection before transfer");
+            Console.WriteLine("Verified update preflight on a small NTFS volume.");
+        }
+        var product = typeof(OfficeRenderer).Assembly.Location;
+        var otherBytes = await File.ReadAllBytesAsync(product);
+        var otherInfo = FileVersionInfo.GetVersionInfo(product);
+        var otherProduct = valid! with { Version = new Version(otherInfo.ProductMajorPart, otherInfo.ProductMinorPart, otherInfo.ProductBuildPart),
+            Length = otherBytes.Length, Sha256 = Convert.ToHexString(SHA256.HashData(otherBytes)),
+            Signature = Convert.ToBase64String(Ed25519.Sign(otherBytes, secret)) };
+        using var signedOther = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
+            new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = otherBytes }));
+        try { await signedOther.DownloadAsync(otherProduct, folder, default); throw new Exception("Wrong signed product accepted."); }
+        catch (InvalidDataException error) when (error.Message.Contains("identity or version differs", StringComparison.Ordinal)) { }
         var wrongSignature = valid! with { Signature = Convert.ToBase64String(new byte[64]) };
         try { await wrongSigner.DownloadAsync(wrongSignature, folder, default); throw new Exception("Wrong installer signature accepted."); }
         catch (InvalidDataException error) when (error.Message.Contains("strict signature")) { }

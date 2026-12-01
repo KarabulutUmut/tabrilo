@@ -152,9 +152,9 @@ NetSparkle Strict verifies the detached appcast. Bouncy Castle verifies its stan
 The signed enclosure binds Windows x64, channel, edition, minimum OS, version, length and SHA-256.
 Setup must also match the expected product, embedded edition and version under a read lock.
 The embedded capability contract bounds a download to 1 GiB, connection to 30 seconds, stalled reads to
-90 seconds and the transfer to two hours. Stream to a unique file and reserve 64 MiB beyond the advertised length.
-The opt-in startup and manual paths require download/install consent. Restart after successful idle installation.
-Core and Office have separate compatible targets. Isolated builds alone can read a local signed fixture feed.
+90 seconds and the transfer to two hours. Reserve four installer lengths plus 256 MiB for download and staging.
+Startup and daily checks share one opt-in. Manual and automatic checks require download/install consent and idle installation.
+Full Setup retains the Office identifier. Legacy Core requires a newer manual installer. Only isolated builds can use local fixture feeds.
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
 Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
@@ -164,12 +164,12 @@ The sandboxed background worker verifies its sealed LibreOffice.bundle before la
 The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
 After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
 A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
-Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
+WPF uses the shared artwork and tints over a clipped, nonactivating Windows App SDK acrylic island where supported. The OLE shields remain separate.
 
 PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
-Main can also build and self-check an unsigned payload in the runner workspace.
-Future release automation requires a reviewed commit, validated packages, trusted signing and explicit promotion.
-Keep the signing script inactive in CI until the release workflow is approved.
+Windows PR CI builds and inspects a full unsigned installer. Stable delivery pins the Pages feed, versioned GitHub asset and one repository storage hop.
+Public preparation requires a protected draft workflow on an approved commit, one signed asset per platform, and a download-back verification of each asset and installed update.
+The Windows helper signs and timestamps locally. Production automation, feeds and keys await separate approval.
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
 Never run untrusted contributor code in a privileged pull_request_target/signing job. Do not attach secrets to ordinary CI artifacts.
 Dependabot checks the root solution and central NuGet versions, plus workflows.
@@ -215,7 +215,7 @@ The background worker checks cancellation between bounded tiles and releases its
 
 Windows renders static DOCX/PPTX through a local LibreOffice profile with disabled macros and
 active content. The bounded worker rejects linked external resources, validates qpdf output and
-opens it with Windows.Data.Pdf. The optional MSI administrative image includes upstream notices.
+opens it with Windows.Data.Pdf. Setup includes the verified MSI image and upstream notices. The app verifies the private launcher and worker.
 Editable PDF-to-DOCX/PPTX needs a reconstruction engine and layout acceptance.
 
 ## Validation and operations

@@ -42,6 +42,7 @@ internal static class InstalledUpdate
         var storage = new LocalState(Settings);
         var exerciseUi = Environment.GetEnvironmentVariable("TABRILO_TEST_UPDATE_UI") == "1";
         storage.Write(new Preferences { Appearance = "Dark", UseTray = false, CheckUpdatesOnStartup = exerciseUi,
+            ExportDirectory = evidence, Shortcuts = new() { ["wheel"] = "Ctrl+Shift+Space" },
             Recent = [new("Synthetic result", export, DateTimeOffset.Now)] });
 
         if (explicitSwitch || manualMigration)
@@ -102,7 +103,10 @@ internal static class InstalledUpdate
         Require(File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), identity + ".lnk")) &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\" + identity, "DisplayVersion", null)
                 as string == newVersion.ToString(3), "registered shortcut and uninstall entry");
-        Require(storage.Read() is { Appearance: "Dark", Recent.Length: 1 }, "update preserved preferences and history");
+        var retained = storage.Read();
+        Require(retained.Appearance == "Dark" && !retained.UseTray && retained.CheckUpdatesOnStartup == exerciseUi &&
+            retained.Shortcuts.GetValueOrDefault("wheel") == "Ctrl+Shift+Space" && retained.ExportDirectory == evidence &&
+            retained.Recent.Single().Path == export, "update preserved preferences, shortcut, export directory and history");
         await Run(Path.Combine(Path.GetDirectoryName(upgraded)!, "Uninstall.exe"), "/S");
         var elapsed = Stopwatch.StartNew();
         // NSIS starts an independent uninstaller. Two full Office receipts take longer on a fresh runner.
