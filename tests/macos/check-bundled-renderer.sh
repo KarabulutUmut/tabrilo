@@ -21,6 +21,9 @@ reject() {
     test ! -f "$work/$1/fixture.pdf"
 }
 reject missing 'engine is missing'
+ln -s "$work/authentic.app" "$engine"
+reject external-link 'engine is missing'
+unlink "$engine"
 mkdir -p "$engine/Contents/MacOS"
 cp "$work/authentic.app/Contents/Info.plist" "$engine/Contents/Info.plist"
 plutil -replace CFBundleVersion -string 0.0 "$engine/Contents/Info.plist"
@@ -31,5 +34,15 @@ chmod 755 "$engine/Contents/MacOS/soffice"
 reject wrong-architecture 'native arm64 executable'
 mv "$engine" "$work/mock.app"
 mv "$work/authentic.app" "$engine"
+worker="$bundle/Contents/Helpers/OfficeWorker.app/Contents/MacOS"
+command="$worker/TabriloOfficeCommand"
+mv "$command" "$work/authentic-command"
+reject missing-command 'Office command is missing'
+cp /usr/bin/true "$command"
+reject replaced-command 'worker signature check failed'
+rc=0
+"$worker/TabriloOfficeWorker" docx "$engine/Contents/MacOS/soffice" < "$fixtures/hyperlink.docx" > "$work/rejected-output" || rc=$?
+[ "$rc" = 78 ] && [ ! -s "$work/rejected-output" ] || exit 1
+mv -f "$work/authentic-command" "$command"
 printf '\n' >> "$engine/Contents/Resources/NOTICE"
 reject corrupted 'signature check'

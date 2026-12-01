@@ -13,7 +13,7 @@ enum OfficeRenderer {
 
     static var statusDescription: String {
         do {
-            _ = try OfficeEngine.verifiedExecutable(in: renderer)
+            _ = try OfficeEngine.verifiedCommand(in: worker)
             return "Included, works offline"
         } catch { return "Repair Tabrilo. " + error.localizedDescription }
     }
@@ -78,7 +78,7 @@ enum OfficeRenderer {
         }
         if process.terminationStatus == 78 {
             // The worker checks the selected app again immediately before launching it.
-            _ = try OfficeEngine.verifiedExecutable(in: engine.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
+            _ = try OfficeEngine.verifiedCommand(in: worker)
             throw FileProblem("The isolated worker could not verify the included renderer. Reinstall Tabrilo from a verified package.")
         }
         try output.synchronize()
@@ -336,7 +336,7 @@ extension OfficeRenderer {
             guard try Data(contentsOf: path) == original else { throw FileProblem("Changed policy fixture " + name) }
         }
         print("Verified strict hyperlink type, remote image/template, file/custom links and embedded control policy.")
-        _ = try OfficeEngine.verifiedExecutable(in: renderer)
+        _ = try OfficeEngine.verifiedCommand(in: worker)
         for ext in ["docx", "pptx"] {
             let path = fixtures.appendingPathComponent("hyperlink." + ext)
             let input = try Data(contentsOf: path)

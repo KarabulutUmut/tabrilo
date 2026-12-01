@@ -59,8 +59,6 @@ private func run() throws {
     try file.close()
 
     let process = Process()
-    let contents = Bundle.main.bundleURL.appendingPathComponent("Contents")
-    process.executableURL = contents.appendingPathComponent("MacOS/TabriloOfficeCommand")
     process.currentDirectoryURL = root
     process.environment = ["TMPDIR": root.path, "TMP": root.path, "HOME": root.path,
                            "PATH": "/usr/bin:/bin", "SAL_USE_VCLPLUGIN": "svp"]
@@ -73,16 +71,12 @@ private func run() throws {
     process.standardError = FileHandle.nullDevice
     guard stopRequested == 0, getppid() == owner else { throw WorkerError.cancelled }
     let deadline = ProcessInfo.processInfo.systemUptime + 120
-    let renderer = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/LibreOffice.bundle")
-    guard try OfficeEngine.verifiedExecutable(in: renderer).path == engine.path else {
+    let worker = Bundle.main.bundleURL
+    let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.bundle")
+    guard try OfficeEngine.executable(in: renderer).path == engine.path else {
         throw OfficeEngineProblem("Unexpected engine executable.")
     }
-    for item in ["Frameworks", "Resources"] {
-        let link = contents.appendingPathComponent(item)
-        guard try manager.destinationOfSymbolicLink(atPath: link.path) == "Helpers/LibreOffice.bundle/Contents/" + item else {
-            throw OfficeEngineProblem("Unexpected bundled Office resource path.")
-        }
-    }
+    process.executableURL = try OfficeEngine.verifiedCommand(in: worker)
     guard stopRequested == 0, getppid() == owner else { throw WorkerError.cancelled }
     try process.run()
     var nextDiskCheck = 0.0
