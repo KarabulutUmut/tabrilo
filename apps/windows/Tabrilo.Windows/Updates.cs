@@ -92,6 +92,10 @@ internal sealed class Updates : IDisposable
             !TryTrustedHttps(channel.Feed, out feed) || !TryTrustedHttps(channel.InstallerOrigin, out installerOrigin) ||
             channel.PublicKey is null || Convert.FromBase64String(channel.PublicKey).Length != 32)
             throw new InvalidDataException("The updater trust configuration is missing or invalid.");
+        if (channel.Channel == "stable" && (feed.AbsoluteUri != "https://karabulutumut.github.io/tabrilo/updates/windows-x64.xml" ||
+            channel.InstallerOrigin != "https://github.com" ||
+            channel.InstallerRedirectOrigin != "https://release-assets.githubusercontent.com"))
+            throw new InvalidDataException("The stable update delivery configuration is invalid.");
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
             throw new NotSupportedException("This update channel is for Windows x64.");
         if (channel.InstallerRedirectOrigin is not null)
@@ -102,7 +106,7 @@ internal sealed class Updates : IDisposable
         }
         verifier = new Ed25519Checker(SecurityMode.Strict, channel.PublicKey, null, true, 1 << 20);
         installerKey = new Ed25519PublicKeyParameters(Convert.FromBase64String(channel.PublicKey));
-        client = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Limits.ConnectionSeconds) })
+        client = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Limits.ConnectionSeconds) })
         { Timeout = Timeout.InfiniteTimeSpan };
     }
 
@@ -144,7 +148,7 @@ internal sealed class Updates : IDisposable
             version.Build < 0 || version.Revision >= 0 ||
             !Version.TryParse((string?)item.Element(Sparkle + "minimumSystemVersion"), out var minimum) ||
             !TryTrustedHttps((string?)enclosure.Attribute("url"), out var installer) ||
-            !SameOrigin(installer, installerOrigin) || !installer.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            !PermitsInstaller(installer, version) || !installer.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
             !long.TryParse((string?)enclosure.Attribute("length"), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
             length <= 0 || length > MaximumInstaller || (string?)enclosure.Attribute(Sparkle + "edSignature") is not { } signature ||
             !ValidSignature(signature))
@@ -163,8 +167,8 @@ internal sealed class Updates : IDisposable
         if (!IsCompatible(candidate)) throw new InvalidDataException("The update is incompatible with this installation.");
         var directory = Path.Combine(root, "Updates");
         Directory.CreateDirectory(directory);
-        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < candidate.Length + (64L << 20))
-            throw new IOException("Free disk space for the installer and 64 MiB of working space, then retry.");
+        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < 4 * candidate.Length + (256L << 20))
+            throw new IOException("Free disk space for the installer and its staged payload, then retry.");
         var path = Path.Combine(directory, $"Tabrilo-setup-{Guid.NewGuid():N}.exe");
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);
         time.CancelAfter(TimeSpan.FromSeconds(Limits.OverallSeconds));
@@ -236,8 +240,16 @@ internal sealed class Updates : IDisposable
 
     private bool IsCompatible(UpdateCandidate candidate) => candidate.Version > current && candidate.Flavor == channel.Flavor &&
         candidate.MinimumSystem <= system && candidate.Length > 0 && candidate.Length <= MaximumInstaller &&
-        SameOrigin(candidate.Installer, installerOrigin) &&
+        PermitsInstaller(candidate.Installer, candidate.Version) &&
         TryTrustedHttps(candidate.Installer.AbsoluteUri, out _);
+
+    private bool PermitsInstaller(Uri uri, Version version) => SameOrigin(uri, installerOrigin) &&
+        (channel.Channel != "stable" || uri.OriginalString == $"https://github.com/KarabulutUmut/tabrilo/releases/download/v{version}/Tabrilo-{version}-win-x64-Setup.exe");
+
+    internal static bool ReleaseStorage(Uri uri) => uri.Scheme == "https" && uri.IsDefaultPort &&
+        uri.IdnHost == "release-assets.githubusercontent.com" && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        System.Text.RegularExpressions.Regex.IsMatch(uri.OriginalString,
+            @"^https://release-assets\.githubusercontent\.com/github-production-release-asset/1459015439/[A-Za-z0-9-]+(?:\?[^#]*)?$");
 
     private async Task Download(Uri uri, Stream output, long maximum, long? expected, CancellationToken token, Uri? redirectOrigin = null)
     {
@@ -246,7 +258,8 @@ internal sealed class Updates : IDisposable
         using var initial = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, idle.Token);
         using var redirected = (int)initial.StatusCode is 301 or 302 or 307 or 308 && redirectOrigin is not null &&
             initial.Headers.Location is { IsAbsoluteUri: true } location &&
-            TryTrustedHttps(location.AbsoluteUri, out var redirectedUri) && SameOrigin(redirectedUri, redirectOrigin)
+            TryTrustedHttps(location.AbsoluteUri, out var redirectedUri) && SameOrigin(redirectedUri, redirectOrigin) &&
+            (channel.Channel != "stable" || ReleaseStorage(redirectedUri))
                 ? await client.GetAsync(redirectedUri, HttpCompletionOption.ResponseHeadersRead, idle.Token) : null;
         var response = redirected ?? initial;
         response.EnsureSuccessStatusCode();
@@ -286,7 +299,7 @@ internal sealed class Updates : IDisposable
         var channel = JsonSerializer.Deserialize<UpdateChannel>(stream, JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("The update channel configuration is empty.");
         var flavor = App.Metadata("Flavor");
-        return channel with { Flavor = flavor, Feed = channel.Feed?.Replace("{flavor}", flavor, StringComparison.Ordinal) };
+        return channel with { Flavor = flavor };
     }
 
     private static UpdateLimits ReadLimits()

@@ -5,13 +5,12 @@ internal static class OfficeLinks
 {
     internal static Task CheckPackages(string repository)
     {
-        foreach (var name in new[] { "hyperlink.docx", "hyperlink.pptx", "office-strict-web.docx",
-            "office-file-link.docx", "office-custom-link.docx" })
+        foreach (var name in new[] { "hyperlink.docx", "hyperlink.pptx", "office-strict-web.docx", "office-word-fields.docx" })
         {
             var path = Path.Combine(repository, "tests", "fixtures", name);
             OfficeRenderer.InspectPackage(path, Path.GetExtension(path), default);
         }
-        foreach (var name in new[] { "linked-image", "linked-template", "embedded-control" })
+        foreach (var name in new[] { "linked-image", "linked-template", "embedded-control", "file-link", "custom-link", "mismatched-use" })
         {
             var path = Path.Combine(repository, "tests", "fixtures", "office-" + name + ".docx");
             var original = File.ReadAllBytes(path);

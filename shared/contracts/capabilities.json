@@ -1,9 +1,6 @@
 {
   "version": 1,
-  "editions": {
-    "core": { "offlineOffice": false, "configuredLocalRenderer": true },
-    "office": { "offlineOffice": true, "configuredLocalRenderer": true }
-  },
+  "windows": { "installIdentity": "Tabrilo", "architecture": "x64", "flavor": "office", "offlineOffice": true, "renderer": "bundled" },
   "macos": { "bundleIdentifier": "com.karabulutumut.tabrilo.core", "architecture": "arm64", "offlineOffice": true, "renderer": "bundled" },
   "identity": ["os", "architecture", "channel", "version", "build", "sourceCommit", "flavor"],
   "output": { "separate": "source-parent", "combinedAcrossParents": "choose-folder", "clipboard": "configured-or-choose",

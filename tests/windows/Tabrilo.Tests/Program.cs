@@ -43,6 +43,11 @@ if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
     return 0;
 }
 Console.WriteLine($"Evidence directory {evidence}");
+if (args is ["--manual-migration", var retained, var successor])
+{
+    await InstalledUpdate.RunAsync(retained, successor, evidence, manualMigration: true);
+    return 0;
+}
 var checks = new (string Name, Func<Task> Run)[]
 {
     ("Semantic catalog and local preferences", Contracts),
@@ -740,6 +745,11 @@ async Task UpdateTrust()
     {
         var bytes = "synthetic installer"u8.ToArray();
         var signature = Convert.ToBase64String(Ed25519.Sign(bytes, secret));
+        var storage = "https://release-assets.githubusercontent.com/github-production-release-asset/1459015439/abc-123?sig=value";
+        Require(Updates.ReleaseStorage(new Uri(storage)), "canonical GitHub asset redirect");
+        foreach (var other in new[] { storage.Replace("1459015439", "8"), storage.Replace("https:", "http:"),
+            storage.Replace(".com/", ".com:8080/"), storage.Replace("/abc-", "/../abc-"), storage + "#fragment" })
+            Require(!Updates.ReleaseStorage(new Uri(other)), "unexpected storage redirect");
         const string site = "https://updates.example.invalid";
         var feed = Encoding.UTF8.GetBytes($"""
             <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
@@ -771,7 +781,7 @@ async Task UpdateTrust()
             new Responses(new Dictionary<string, byte[]> { ["/appcast.xml"] = feed, ["/appcast.xml.signature"] = signed }));
         Require(await downgrade.CheckAsync(default) is null, "refuse downgrade");
         foreach (var (field, replacement) in new[] { ("windows-x64", "macos-arm64"), ("flavor=\"core\"", "flavor=\"office\""),
-            ("10.0.19041", "99.0.1"), ("version=\"0.2.0\"", "version=\"0.2\""),
+            ("isolated-test", "stable"), ("10.0.19041", "99.0.1"), ("version=\"0.2.0\"", "version=\"0.2\""),
             ($"length=\"{bytes.Length}\"", $"length=\"{Updates.MaximumInstaller + 1}\"") })
         {
             var edited = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(feed).Replace(field, replacement));

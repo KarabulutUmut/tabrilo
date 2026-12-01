@@ -20,7 +20,7 @@ public partial class App : Application
         var version = assembly.GetName().Version!.ToString(3);
         var revision = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+');
         var commit = revision is [_, var hash] && hash.Length >= 8 ? hash[..8] : "local";
-        return $"Tabrilo · {version} · {Metadata("Flavor")} · {Metadata("Channel")} · {commit}";
+        return $"Tabrilo · {version} · {Metadata("Channel")} · {commit}";
     }
 
     protected override void OnExit(ExitEventArgs e) { instance?.Dispose(); base.OnExit(e); }
@@ -41,6 +41,12 @@ public partial class App : Application
         {
             var ready = Commands.All.Count > 0 &&
                 File.Exists(Path.Combine(AppContext.BaseDirectory, "tools", "qpdf", "qpdf.exe"));
+            if (ready && Metadata("Flavor") == "office")
+            {
+                try { Tabrilo.Processing.OfficeRenderer.ValidateBundle(); }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                { ready = false; }
+            }
             Shutdown(ready ? 0 : 1);
             return;
         }

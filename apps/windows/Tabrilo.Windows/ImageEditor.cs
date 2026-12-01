@@ -201,7 +201,7 @@ internal sealed class ImageEditor : Window
             regions = new ListBox { Height = 84, DisplayMemberPath = nameof(RegionRow.Label), Margin = new Thickness(0, 4, 0, 8) };
             Controls.AddLabel(options, "Canvas regions", regions);
             regions.SelectionChanged += (_, _) => Paint();
-            options.Children.Add(Controls.Text("Drag to draw. Drag a selected region to move it, or drag a corner to resize. Hold Shift to draw over another region.", 12, true));
+            options.Children.Add(Controls.Text("Drag to draw. Move a region by dragging it. Drag a corner to resize, or Shift-drag to overlap.", 12, true));
             var changes = new WrapPanel();
             changes.Children.Add(Controls.Button("Undo", Undo));
             changes.Children.Add(Controls.Button("Redo", Redo));
@@ -210,7 +210,7 @@ internal sealed class ImageEditor : Window
             options.Children.Add(changes);
             if (redact || share)
             {
-                options.Children.Add(Controls.Text("A redacted PNG replaces the selected pixels. The original and backups remain unchanged.", 12, true));
+                options.Children.Add(Controls.Text("Save or copy a fresh PNG with the masked pixels replaced. Your original stays intact.", 12, true));
                 options.Children.Add(Controls.Button("Add redaction by dimensions", () =>
                 {
                     if (AskRegion(new(0, 0, Math.Max(1, (int)original.Width / 4), Math.Max(1, (int)original.Height / 4)),

@@ -78,7 +78,7 @@ internal static class Dialogs
         Func<string[], System.Threading.Tasks.Task<PdfPageChoice[]>> inspect,
         Func<PdfPageChoice, System.Threading.CancellationToken, System.Threading.Tasks.Task<ProcessedImage>> thumbnail)
     {
-        var layout = new StackPanel { Margin = new Thickness(18) };
+        var layout = new StackPanel { Margin = new Thickness(24, 16, 24, 16) };
         Controls.Heading(layout, title);
         var dialog = WindowFor(owner, title, layout, 750, 640);
         layout.Children.Add(Controls.Text(Workflows.AssemblyNotice, 13, true));
@@ -86,7 +86,7 @@ internal static class Dialogs
         var undo = new EditHistory<PdfPageChoice[]>();
         var redo = new EditHistory<PdfPageChoice[]>();
         const int pageSize = 6;
-        var list = new ListBox { Height = 326, SelectionMode = SelectionMode.Extended };
+        var list = new ListBox { Height = 326 + 36 * (Theme.TextScale - 1), SelectionMode = SelectionMode.Extended };
         var grid = new FrameworkElementFactory(typeof(UniformGrid));
         grid.SetValue(UniformGrid.ColumnsProperty, 3);
         list.ItemsPanel = new ItemsPanelTemplate(grid);
@@ -97,6 +97,7 @@ internal static class Dialogs
         preview.SetBinding(Image.SourceProperty, new Binding(nameof(PageRow.Preview)));
         tile.AppendChild(preview);
         var caption = new FrameworkElementFactory(typeof(TextBlock));
+        caption.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 4, 0, 0));
         caption.SetBinding(TextBlock.TextProperty, new Binding(nameof(PageRow.Label)));
         caption.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(PageRow.Label)));
         caption.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
