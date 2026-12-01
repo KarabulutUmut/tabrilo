@@ -71,7 +71,7 @@ def check_bundle(app, raw):
     if raw.get("renderer") == "bundled":
         expected["TabriloRenderer"] = "bundled"
         renderer = owned(app / "Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app")
-        pin = json.loads((ROOT / "shared/macos-dependencies.json").read_bytes())["assets"]["office"]
+        pin = json.loads(owned(app / "Contents/Resources/macos-dependencies.json").read_bytes())["assets"]["office"]
         require(bundle_info(renderer).get("CFBundleVersion") == pin["version"], "Incorrect bundled renderer version")
         subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R",
                         '=anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7"',

@@ -20,6 +20,7 @@ worker="$contents/Helpers/OfficeWorker.app"
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/licenses" "$worker/Contents/MacOS"
 sh apps/macos/restore-runtime.sh sparkle "$work/sparkle"
 ditto "$work/sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
+sh apps/macos/build-downloader.sh "$contents/Frameworks/Sparkle.framework" "$work"
 cp "$work/sparkle/LICENSE" "$contents/Resources/licenses/Sparkle-LICENSE.txt"
 sh apps/macos/restore-archive.sh
 sh apps/macos/install-media-tools.sh "$bundle"
@@ -66,7 +67,7 @@ xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" apps/macos/
 xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" -F "$contents/Frameworks" -framework Sparkle \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     apps/macos/Sources/*.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/Tabrilo"
-# Local review signing. The upstream nested Sparkle/LibreOffice signatures are retained.
+# The renderer retains its upstream signature. Seal the completed review app last.
 codesign --force --sign - "$bundle"
 codesign --verify --strict --deep "$bundle"
 if [ -e "$dest/Tabrilo.app" ]; then

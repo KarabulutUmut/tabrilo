@@ -109,7 +109,7 @@ On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the H
 
 ## macOS build
 
-Build on Apple Silicon with Xcode Command Line Tools, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
+Build on Apple Silicon with Xcode, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
 
 ```sh
 sh apps/macos/build.sh

@@ -28,39 +28,4 @@ struct UpdateDelivery {
         return url.absoluteString == expected
     }
 
-    // Only the canonical release URL may supply the time-limited storage URL.
-    static func permitsStorage(_ url: URL) -> Bool {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme == "https", parts.host == "release-assets.githubusercontent.com", parts.port == nil,
-              parts.user == nil, parts.password == nil, parts.fragment == nil,
-              parts.percentEncodedPath.range(of: #"^/github-production-release-asset/1459015439/[A-Za-z0-9-]+$"#,
-                                            options: .regularExpression) != nil else { return false }
-        return true
-    }
-}
-
-final class ReleaseAssetLocation: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-
-    func resolve(_ enclosure: URL) async throws -> URL {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: enclosure)
-        request.httpMethod = "HEAD"
-        let (_, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, [301, 302, 303, 307, 308].contains(http.statusCode),
-              let location = http.value(forHTTPHeaderField: "Location"), let target = URL(string: location),
-              UpdateDelivery.permitsStorage(target) else {
-            throw URLError(.redirectToNonExistentLocation, userInfo: [NSLocalizedDescriptionKey: "GitHub did not provide a compatible release download."])
-        }
-        return target
-    }
 }

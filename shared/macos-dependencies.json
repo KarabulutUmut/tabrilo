@@ -8,6 +8,9 @@
       "url": "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz",
       "sha256": "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27",
       "license": "MIT and bundled terms in Sparkle LICENSE",
+      "sourceCommit": "ab7d71291238df6e0492143b120c9b696a35f603",
+      "sourceURL": "https://codeload.github.com/sparkle-project/Sparkle/tar.gz/ab7d71291238df6e0492143b120c9b696a35f603",
+      "sourceSHA256": "d7e5599d56ddb917cddbb4a719fb534ad5d2d7e80a653446d0eea6a38920b302",
       "purpose": "Signed appcast and installed update verification"
     },
     "office": {

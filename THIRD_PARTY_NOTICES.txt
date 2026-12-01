@@ -40,6 +40,7 @@ Tabrilo includes Sparkle 2.10.1 (MIT and included third-party notices),
 libarchive 3.8.11 (upstream COPYING), libwebp 1.6.0 with libsharpyuv
 (BSD and accompanying PATENTS), and the qpdf 12.4.2 macOS command and library
 (Apache-2.0 and accompanying terms). The package includes their notices.
+The Sparkle downloader is rebuilt from its pinned source with a redirect restriction.
 macOS supplies its own platform frameworks and zlib.
 Tabrilo embeds The Document Foundation's original signed Apple
 Silicon application 26.8.3.1, including its component-specific LICENSE and

@@ -15,11 +15,16 @@ struct UpdatePolicyCheck {
             precondition(!accepts(release.replacingOccurrences(of: old, with: new)))
         }
         let storage = "https://release-assets.githubusercontent.com/github-production-release-asset/1459015439/abc-123?sig=value"
-        precondition(UpdateDelivery.permitsStorage(URL(string: storage)!))
+        func redirect(_ current: String, _ target: String) -> Bool {
+            TabriloAllowsReleaseRedirect(URL(string: release)!, URL(string: current)!, URL(string: target)!)
+        }
+        precondition(redirect(release, storage))
+        precondition(!redirect(storage, storage))
+        precondition(!redirect(storage, "https://example.invalid/another-hop"))
         precondition(!accepts(storage))
         for (old, new) in [("https:", "http:"), (".com/", ".com.example/"), ("//release", "//secret@release"),
                            ("1459015439", "8"), ("/abc", "/../abc"), (".com/", ".com:8080/")] {
-            precondition(!UpdateDelivery.permitsStorage(URL(string: storage.replacingOccurrences(of: old, with: new))!))
+            precondition(!redirect(release, storage.replacingOccurrences(of: old, with: new)))
         }
         let loop = URL(string: "http://127.0.0.1:12345/feed.xml")!
         precondition(UpdateDelivery(feed: loop, identifier: app, channel: "stable") == nil)

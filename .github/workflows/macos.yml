@@ -31,7 +31,7 @@ jobs:
         run: python3 -B tests/macos/test_review.py
       - name: Test release asset policy
         run: |
-          xcrun swiftc apps/macos/Sources/UpdateDelivery.swift tests/macos/UpdatePolicy.swift -o "$RUNNER_TEMP/update-policy"
+          xcrun swiftc -import-objc-header apps/macos/TabriloReleaseRedirect.h apps/macos/Sources/UpdateDelivery.swift tests/macos/UpdatePolicy.swift -o "$RUNNER_TEMP/update-policy"
           "$RUNNER_TEMP/update-policy"
       - name: Package Tabrilo and verify bundled offline DOCX and PPTX exports
         run: sh apps/macos/package.sh

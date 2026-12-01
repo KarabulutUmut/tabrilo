@@ -1,13 +1,17 @@
 #!/bin/sh
 # Called only on package.sh's disposable extracted installation.
 set -eu
-bundle=$1
-work=$2
-fixtures=$3
-[ "$bundle" = "$work/Tabrilo.app" ] && [ -f "$work/file-list" ]
+work=$(cd "$1" && pwd -P)
+fixtures=$2
+temp_root=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+[ "$(dirname "$work")" = "$temp_root" ] || exit 2
 case "$(basename "$work")" in tabrilo-install.*) ;; *) exit 2;; esac
+bundle="$work/Tabrilo.app"
+[ -f "$work/file-list" ] && [ -O "$work" ] && [ ! -L "$bundle" ] || exit 2
 engine="$bundle/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app"
 binary="$bundle/Contents/MacOS/Tabrilo"
+[ "$(cd "$engine" && pwd -P)" = "$engine" ] || exit 2
+[ ! -L "$engine/Contents/Resources/NOTICE" ] || exit 2
 mv "$engine" "$work/authentic.app"
 reject() {
     if env -u TABRILO_CHECK_OFFICE_ENGINE CFFIXED_USER_HOME="$work/profile" PATH=/usr/bin:/bin "$binary" --office-check "$fixtures" "$work/$1" > "$work/$1.log" 2>&1; then

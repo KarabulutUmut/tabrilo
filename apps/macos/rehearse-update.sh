@@ -8,7 +8,7 @@ cd "$root"
 source_app=${1:?Pass the absolute path to a review Tabrilo.app}
 scenario=${2:-migration}
 predecessor=${3:-"$root/artifacts/package/macos/3fcf7a2bb347b63e1a9469f043bed1e053fd8e10/core"}
-case "$scenario" in migration|schedule|accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
+case "$scenario" in migration|schedule|redirect|accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
 review_version=$(plutil -extract CFBundleShortVersionString raw -o - "$source_app/Contents/Info.plist")
 edition=$(plutil -extract TabriloEdition raw -o - "$source_app/Contents/Info.plist")
 [ "$edition" = core ]
@@ -51,6 +51,13 @@ sign="$work/sparkle/bin/sign_update"
 python3 -I -u - "$work/feed" "$scenario" >"$work/server.log" 2>&1 <<'PY' &
 import functools, http.server, os, sys, time
 class Feed(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if sys.argv[2] == 'redirect' and self.path.endswith('.zip'):
+            self.send_response(302)
+            self.send_header('Location', '/forbidden-transfer')
+            self.end_headers()
+        else:
+            super().do_GET()
     def list_directory(self, path):
         self.send_error(404)
     def copyfile(self, source, output):
@@ -201,6 +208,11 @@ if ! "$work/consent" "$id" "$new" "$expected_ui" > "$evidence/consent.txt"; then
     cat "$evidence/consent.txt"; exit 1
 fi
 cat "$evidence/consent.txt"
+if [ "$scenario" = redirect ]; then
+    grep -q 'GET .*\.zip HTTP.* 302 ' "$work/server.log"
+    if grep -q 'GET /forbidden-transfer' "$work/server.log"; then exit 1; fi
+    cp "$work/server.log" "$evidence/redirect.log"
+fi
 actual=$(plutil -extract CFBundleVersion raw -o - "$destination/Tabrilo.app/Contents/Info.plist")
 if [ "$scenario" = cancel ]; then
     [ "$actual" = "$old" ]

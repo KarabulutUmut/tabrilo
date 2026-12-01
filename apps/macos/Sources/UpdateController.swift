@@ -1,41 +1,11 @@
 import AppKit
 import Sparkle
 
-// Keep Sparkle’s consent, download progress, signature verification and installation UI.
-@MainActor
-private final class ReleaseUserDriver: SPUStandardUserDriver {
-    var delivery: UpdateDelivery?
-    var download: (source: URL, storage: URL)?
-    var report: ((String) -> Void)?
-
-    override func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState,
-                                  reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        super.showUpdateFound(with: appcastItem, state: state) { [weak self] choice in
-            guard choice == .install, state.stage == .notDownloaded, let self,
-                  let delivery, !delivery.rehearsal else { reply(choice); return }
-            guard let url = appcastItem.fileURL, let build = Int(appcastItem.versionString),
-                  delivery.permits(url, version: appcastItem.displayVersionString, build: build,
-                                   channel: appcastItem.channel ?? "") else { reply(.dismiss); return }
-            Task {
-                do {
-                    let target = try await ReleaseAssetLocation().resolve(url)
-                    self.download = (url, target)
-                    reply(choice)
-                } catch {
-                    reply(.dismiss)
-                    self.report?(error.localizedDescription)
-                }
-            }
-        }
-    }
-}
-
 @MainActor
 final class UpdateController: NSObject, SPUUpdaterDelegate {
     private let isBusy: () -> Bool
     private let report: (String) -> Void
     private var driver: SPUUpdater?
-    private var userDriver: ReleaseUserDriver?
     var isConfigured: Bool { driver != nil }
     private let identity = Bundle.main.infoDictionary ?? [:]
     private var delivery: UpdateDelivery? {
@@ -55,11 +25,8 @@ final class UpdateController: NSObject, SPUUpdaterDelegate {
         self.isBusy = isBusy
         self.report = report
         super.init()
-        if let delivery {
-            let ui = ReleaseUserDriver(hostBundle: .main, delegate: nil)
-            ui.delivery = delivery
-            ui.report = report
-            userDriver = ui
+        if delivery != nil {
+            let ui = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
             let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: ui, delegate: self)
             driver = updater
             do {
@@ -108,12 +75,7 @@ final class UpdateController: NSObject, SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
         request.timeoutInterval = 120
         request.httpShouldHandleCookies = false
-        if delivery?.rehearsal != true {
-            let approved = userDriver?.download
-            userDriver?.download = nil
-            // A missing consent-bound location makes the framework reject this request.
-            request.url = approved?.source == item.fileURL ? approved?.storage : nil
-        }
+
     }
     func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
                  untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {

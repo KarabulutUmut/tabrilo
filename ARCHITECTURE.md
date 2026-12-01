@@ -162,7 +162,7 @@ Mac promotion validates the canonical receipt, nested signatures and prior execu
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
 The sandboxed worker verifies the signed LibreOffice app in its own Helpers directory before each render. A legacy engine selection survives rollback.
 The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
-After consent it resolves GitHub’s redirect to that repository’s HTTPS asset storage. Sparkle verifies the signed feed and downloaded content.
+After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
 A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
 Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
 
@@ -220,14 +220,10 @@ Editable PDF-to-DOCX/PPTX needs a reconstruction engine and layout acceptance.
 
 ## Validation and operations
 
-Local scripts cover environment checks, builds, tests, packaging, documentation
-budgets, shared manifests and workflow validation. Real failures return nonzero.
 Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
 Mac CI extracts the full package, exercises offline Office conversion and checks missing and invalid renderers. Legacy packages serve as migration fixtures. Windows checks and installed rehearsals retain their own runners.
-Do not let green shared-contract checks imply that unimplemented Mac features work.
 Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
-Report the actual launch/package paths, last passing commands, remaining blockers, and exact next run.
 
 ## Primary implementation references
 

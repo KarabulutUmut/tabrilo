@@ -53,7 +53,7 @@ installed=$(find "$bundle" -type f -exec stat -f%z {} + | awk '{s+=$1} END {prin
 jq -n --arg source "$revision" --arg edition "$edition" --arg version "$version" --arg build "$build" \
   --arg file "$name" --arg digest "$hash" --argjson bytes "$bytes" --argjson installed "$installed" \
   '{source:$source,edition:$edition,renderer:"bundled",version:$version,build:$build,platform:"macos",architecture:"arm64",minimumOS:"15.0",channel:"review",archive:$file,sha256:$digest,archiveBytes:$bytes,installedFileBytes:$installed}' > "$stage/review.json"
-sh tests/macos/check-bundled-renderer.sh "$bundle" "$install" "$root/tests/fixtures"
+sh tests/macos/check-bundled-renderer.sh "$install" "$root/tests/fixtures"
 status=$(git status --porcelain)
 [ -z "$status" ] || { echo "Package inputs changed during verification." >&2; exit 1; }
 head=$(git rev-parse HEAD)
