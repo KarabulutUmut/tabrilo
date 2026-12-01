@@ -18,7 +18,7 @@ func wait<T>(_ name: String, seconds: Double = 4, _ action: () -> T?) throws -> 
     let until = min(suiteDeadline, ProcessInfo.processInfo.systemUptime + seconds)
     repeat {
         if let result = action() { return result }
-        Thread.sleep(forTimeInterval: 0.04)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.04))
     } while ProcessInfo.processInfo.systemUptime < until
     throw Check("Timed out waiting for \(name).")
 }
@@ -306,8 +306,12 @@ func test() throws {
         }
     } else {
         try owner.run()
-        guard let launched = NSRunningApplication(processIdentifier: owner.processIdentifier) else { throw Check("Test launch failed") }
-        running = launched
+        do {
+            running = try wait("AppKit process registration") { NSRunningApplication(processIdentifier: owner.processIdentifier) }
+        } catch {
+            if owner.isRunning { owner.terminate() }
+            throw error
+        }
     }
     defer { if !running.isTerminated { running.terminate() } }
     let appAX = AXUIElementCreateApplication(running.processIdentifier)

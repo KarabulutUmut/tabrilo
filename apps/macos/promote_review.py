@@ -171,6 +171,7 @@ def promote(package):
         existing = os.path.lexists(destination)
         if existing:
             verify_installed(destination, work)
+            previous = bundle_info(destination)
             if digest(candidate / "Contents/MacOS/Tabrilo") == digest(destination / "Contents/MacOS/Tabrilo"):
                 print(destination)
                 return
@@ -188,6 +189,14 @@ def promote(package):
             else:
                 destination.rename(candidate)
             raise
+        if existing:
+            # Bound routine upgrades to the installed review and its known-good predecessor.
+            sys.path.insert(0, str(ROOT / "apps/macos"))
+            from clean_review import archive_rows, package_rows
+            older = package_rows({previous["TabriloSourceRevision"], raw["source"]}, "*/core/review.json",
+                                 older_than=int(raw["build"]))
+            if any(row["action"] == "archive" for row in older):
+                archive_rows(older)
     print(destination)
 
 
