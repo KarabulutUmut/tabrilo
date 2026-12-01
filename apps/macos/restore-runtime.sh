@@ -20,9 +20,19 @@ case "$component" in
     office) archive="$cache/LibreOffice_26.8.3_MacOS_aarch64.dmg";;
     *) exit 2;;
 esac
+fetch_verified() {
+    sh "$root/apps/macos/fetch-dependency.sh" "$1" "$work/download" 600 &&
+        printf '%s  %s\n' "$hash" "$work/download" | shasum -a 256 -c -
+}
 if [ ! -f "$archive" ]; then
-    sh "$root/apps/macos/fetch-dependency.sh" "$url" "$work/download" 600
-    printf '%s  %s\n' "$hash" "$work/download" | shasum -a 256 -c -
+    if ! fetch_verified "$url"; then
+        [ "$component" = office ] || exit 1
+        version=$(plutil -extract assets.office.version raw -o - "$manifest")
+        file="LibreOffice_${version}_MacOS_aarch64.dmg"
+        # TDF's versioned archive and one of its listed HTTPS mirrors serve the same pinned image.
+        fetch_verified "https://downloadarchive.documentfoundation.org/libreoffice/old/$version/mac/aarch64/$file" ||
+            fetch_verified "https://mirror.faigner.de/tdf/libreoffice/_testing_/${version%.*}/mac/aarch64/$file"
+    fi
     mv "$work/download" "$archive"
 fi
 printf '%s  %s\n' "$hash" "$archive" | shasum -a 256 -c -
