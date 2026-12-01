@@ -216,7 +216,9 @@ def promote(package):
             # Bound routine upgrades to the installed review and its known-good predecessor.
             sys.path.insert(0, str(ROOT / "apps/macos"))
             from clean_review import archive_rows, package_rows
-            older = package_rows({previous["TabriloSourceRevision"], raw["source"]}, "*/core/review.json",
+            # Keep the actual external-renderer migration fixture available across bundled review rebuilds.
+            retained = {previous["TabriloSourceRevision"], raw["source"], "3fcf7a2bb347b63e1a9469f043bed1e053fd8e10"}
+            older = package_rows(retained, "*/core/review.json",
                                  older_than=int(raw["build"]))
             if any(row["action"] == "archive" for row in older):
                 archive_rows(older)

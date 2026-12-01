@@ -160,7 +160,7 @@ Local inspection emits a SHA-256 receipt report, exact identity, package sizes a
 
 Mac promotion validates the canonical receipt, nested signatures and prior executable, then exchanges ~/Applications/Tabrilo.app on the same volume.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
-The sandboxed worker verifies its upstream-signed LibreOffice.bundle in Helpers before each render. A legacy engine selection survives rollback.
+The sandboxed background worker verifies its sealed LibreOffice.bundle before launching the upstream CLI through its own background-only entry point.
 The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
 After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
 A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.

@@ -57,11 +57,25 @@ plutil -insert CFBundleIdentifier -string "$id.office-worker" "$w"
 plutil -insert CFBundleName -string TabriloOfficeWorker "$w"
 plutil -insert CFBundlePackageType -string APPL "$w"
 plutil -insert CFBundleVersion -string "$build" "$w"
+plutil -insert LSBackgroundOnly -bool YES "$w"
 plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
 xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Sources/OfficeEngine.swift apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
 sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
 # Keep upstream signed contents intact and exclude the private renderer from Open With.
 mv "$worker/Contents/Helpers/LibreOffice.app" "$worker/Contents/Helpers/LibreOffice.bundle"
+# Run the same Office CLI entry in the existing worker identity. The vendor bundle stays sealed.
+renderer="$worker/Contents/Helpers/LibreOffice.bundle/Contents"
+for item in Frameworks Resources; do
+    ln -s "Helpers/LibreOffice.bundle/Contents/$item" "$worker/Contents/$item"
+done
+cli="$worker/Contents/MacOS/TabriloOfficeCommand"
+xcrun swiftc -target arm64-apple-macosx15.0 -O -import-objc-header apps/macos/Workers/OfficeCommand.h \
+    apps/macos/Workers/OfficeCommand.swift "$renderer/Frameworks/libuno_sal.dylib.3" "$renderer/Frameworks/libmergedlo.dylib" -o "$cli"
+for lib in libuno_sal.dylib.3 libmergedlo.dylib; do
+    upstream=$(otool -D "$renderer/Frameworks/$lib" | tail -1)
+    install_name_tool -change "$upstream" "@executable_path/../Frameworks/$lib" "$cli"
+done
+codesign --force --sign - "$cli"
 cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
 codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
 archive="$root/.tools/macos/libarchive"
