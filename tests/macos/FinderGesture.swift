@@ -296,9 +296,21 @@ func test() throws {
     print("Generated mouse/key events; Finder is the native drag source. Main display \(width) × \(height) points. Source SHA-256 \(hash).")
     owner.executableURL = executable
     owner.arguments = ["--isolated-state", appState.path]
-    try owner.run()
-    defer { if owner.isRunning { NSRunningApplication(processIdentifier: owner.processIdentifier)?.terminate() } }
-    let appAX = AXUIElementCreateApplication(owner.processIdentifier)
+    let running: NSRunningApplication
+    if ProcessInfo.processInfo.environment["TABRILO_FINDER_LAUNCH_SERVICES"] == "1" {
+        let id = try Bundle(url: app)?.bundleIdentifier ?? { throw Check("Missing bundle identity") }()
+        try require(NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty, "Quit the existing instance before the Finder test")
+        try run("/usr/bin/open", ["-n", app.path, "--args", "--isolated-state", appState.path])
+        running = try wait("Launch Services to start the exact bundle") {
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).first { $0.bundleURL?.path == app.path }
+        }
+    } else {
+        try owner.run()
+        guard let launched = NSRunningApplication(processIdentifier: owner.processIdentifier) else { throw Check("Test launch failed") }
+        running = launched
+    }
+    defer { if !running.isTerminated { running.terminate() } }
+    let appAX = AXUIElementCreateApplication(running.processIdentifier)
     let home = try wait("Home window", seconds: 8) {
         elements(appAX, kAXWindowsAttribute).first { (ax($0, kAXTitleAttribute) as? String)?.hasPrefix("Tabrilo") == true &&
             ax($0, kAXCloseButtonAttribute) != nil }
@@ -357,14 +369,14 @@ func test() throws {
             guard let close = ax(home, kAXCloseButtonAttribute) else { throw Check("Missing Home close button") }
             try require(AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString) == .success, "Home close")
             usleep(250000)
-            try require(owner.isRunning, "Background mode must keep Tabrilo available")
+            try require(!running.isTerminated, "Background mode must keep Tabrilo available")
         }
         for scenario in ["outside", "center", "gap", "escape", "edge", "return"] {
             anchor = scenario == "edge" ? CGPoint(x: target.maxX - 12, y: target.midY) : normalAnchor
             print("Starting \(background ? "background" : "Home") \(scenario).")
             try start()
             if !background, scenario == "outside", CGPreflightScreenCaptureAccess() {
-                try measureAcquisition(pid: owner.processIdentifier, image: runDir.appendingPathComponent("first-acquired-frame.png")) {
+                try measureAcquisition(pid: running.processIdentifier, image: runDir.appendingPathComponent("first-acquired-frame.png")) {
                     tapMode(56, flag: .maskShift)
                 }
             } else { tapMode(56, flag: .maskShift) }
@@ -372,14 +384,40 @@ func test() throws {
                 mouse(.leftMouseDragged, CGPoint(x: anchor.x + Double(step), y: anchor.y))
                 usleep(50000)
             }
-            let window = try wait("acquired Finder wheel") { activeWheel(owner.processIdentifier) }
+            let window = try wait("acquired Finder wheel") { activeWheel(running.processIdentifier) }
             let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+            if !background, scenario == "outside", CGPreflightScreenCaptureAccess() {
+                try MainActor.assumeIsolated {
+                    let box = window.bounds.insetBy(dx: -35, dy: -35)
+                    let fixture = NSPanel(contentRect: NSRect(x: box.minX, y: CGFloat(height) - box.maxY,
+                        width: box.width, height: box.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                    let backdrop = ReviewBackground(frame: NSRect(origin: .zero, size: box.size))
+                    fixture.contentView = backdrop
+                    fixture.ignoresMouseEvents = true
+                    fixture.hasShadow = false
+                    fixture.level = .init(rawValue: NSWindow.Level.popUpMenu.rawValue - 2)
+                    fixture.orderFrontRegardless()
+                    defer { fixture.orderOut(nil) }
+                    for sample in ["light", "dark", "detailed"] {
+                        backdrop.sample = sample
+                        fixture.displayIfNeeded()
+                        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+                        try require(activeWheel(running.processIdentifier)?.number == window.number, "Lost held Finder wheel")
+                        try run("/usr/sbin/screencapture", ["-x", "-R\(Int(box.minX)),\(Int(box.minY)),\(Int(box.width)),\(Int(box.height))",
+                            runDir.appendingPathComponent("held-" + sample + ".png").path])
+                    }
+                    let group = visit(appAX) { (ax($0, kAXHelpAttribute) as? String)?.hasPrefix("Wheel material:") == true }
+                    print(group.flatMap { ax($0, kAXHelpAttribute) as? String } ?? "Wheel material unavailable in this build")
+                    let system = NSWorkspace.shared
+                    print("Held wheel PID \(running.processIdentifier), Reduce Transparency \(system.accessibilityDisplayShouldReduceTransparency), Increase Contrast \(system.accessibilityDisplayShouldIncreaseContrast)")
+                }
+            }
             if scenario == "outside" {
-                try confirmWheelMode(owner.processIdentifier, "Convert")
-                tapMode(59, flag: .maskControl); try confirmWheelMode(owner.processIdentifier, "Tools")
-                tapMode(58, flag: .maskAlternate); try confirmWheelMode(owner.processIdentifier, "Actions")
-                tapMode(56, flag: .maskShift); try confirmWheelMode(owner.processIdentifier, "Convert")
-                try require(activeWheel(owner.processIdentifier)?.bounds == window.bounds, "Wheel moved during mode switch")
+                try confirmWheelMode(running.processIdentifier, "Convert")
+                tapMode(59, flag: .maskControl); try confirmWheelMode(running.processIdentifier, "Tools")
+                tapMode(58, flag: .maskAlternate); try confirmWheelMode(running.processIdentifier, "Actions")
+                tapMode(56, flag: .maskShift); try confirmWheelMode(running.processIdentifier, "Convert")
+                try require(activeWheel(running.processIdentifier)?.bounds == window.bounds, "Wheel moved during mode switch")
                 if !background && CGPreflightScreenCaptureAccess() {
                     try run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(window.number), runDir.appendingPathComponent("finder-wheel.png").path])
                 }
@@ -404,7 +442,7 @@ func test() throws {
                 travel(outside); usleep(100000); release = valid
             }
             travel(release); usleep(130000); mouse(.leftMouseUp, release)
-            _ = try wait("wheel dismissal") { activeWheel(owner.processIdentifier) == nil ? true : nil }
+            _ = try wait("wheel dismissal") { activeWheel(running.processIdentifier) == nil ? true : nil }
             usleep(350000)
             if scenario == "return" {
                 _ = try wait("one adjacent JPG") { (try? names(fixture).filter { $0.hasSuffix(".jpg") }.count) == 1 ? true : nil }
@@ -426,8 +464,8 @@ func test() throws {
     try start()
     tapMode(58, flag: .maskAlternate)
     mouse(.leftMouseDragged, CGPoint(x: anchor.x + 3, y: anchor.y))
-    let floatWheel = try wait("Float action wheel") { activeWheel(owner.processIdentifier) }
-    try confirmWheelMode(owner.processIdentifier, "Actions")
+    let floatWheel = try wait("Float action wheel") { activeWheel(running.processIdentifier) }
+    try confirmWheelMode(running.processIdentifier, "Actions")
     let floatSlot = CGPoint(x: floatWheel.bounds.midX + 94, y: floatWheel.bounds.midY - 54)
     travel(floatSlot); usleep(100000); mouse(.leftMouseUp, floatSlot)
     let shelf = try wait("Float shelf") { taskWindow(appAX, "Float") }
@@ -459,8 +497,8 @@ func test() throws {
     try start(true)
     tapMode(58, flag: .maskAlternate)
     mouse(.leftMouseDragged, CGPoint(x: anchor.x + 3, y: anchor.y))
-    let actions = try wait("Actions wheel") { activeWheel(owner.processIdentifier) }
-    try confirmWheelMode(owner.processIdentifier, "Actions")
+    let actions = try wait("Actions wheel") { activeWheel(running.processIdentifier) }
+    try confirmWheelMode(running.processIdentifier, "Actions")
     let copy = CGPoint(x: actions.bounds.midX + 94, y: actions.bounds.midY + 54)
     travel(copy); mouse(.leftMouseUp, copy); usleep(250000)
     try require(NSPasteboard.general.changeCount != clipboardGeneration, "Copy did not publish new fixture references")

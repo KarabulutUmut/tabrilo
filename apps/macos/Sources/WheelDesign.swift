@@ -4,7 +4,7 @@ struct WheelDesign {
     struct Material: Decodable {
         let version: Int
         let iconSize, labelSize, centerSize, focusWidth: CGFloat
-        let sectorAlpha, diskAlpha, rimAlpha, selectedAlpha, transitionSeconds: CGFloat
+        let backdropAlpha, sectorAlpha, diskAlpha, rimAlpha, selectedAlpha, transitionSeconds: CGFloat
     }
     private struct Tokens: Decodable {
         let version: Int
@@ -37,7 +37,7 @@ struct WheelDesign {
         let ids = Set(spec.conversion + spec.tools + spec.actions)
         guard tokens.version == 1, m.version == 1, art.version == 1,
               tokens.wheelDiameter == spec.diameter, (4...16).contains(tokens.spacing),
-              [m.sectorAlpha, m.diskAlpha, m.rimAlpha, m.selectedAlpha].allSatisfy({ (0...1).contains($0) }),
+              [m.backdropAlpha, m.sectorAlpha, m.diskAlpha, m.rimAlpha, m.selectedAlpha].allSatisfy({ (0...1).contains($0) }),
               (0...0.2).contains(m.transitionSeconds), (1...4).contains(m.focusWidth),
               [m.iconSize, m.labelSize, m.centerSize].allSatisfy({ (10...28).contains($0) }),
               ids.isSubset(of: Set(art.commands.keys)), Set(art.commands.values).isSubset(of: Set(art.paths.keys)),
@@ -94,6 +94,7 @@ final class WheelSurface: NSView {
         if next == .frosted {
             let effect = NSVisualEffectView(frame: disk)
             effect.material = .popover
+            effect.alphaValue = ring.design.material.backdropAlpha
             effect.blendingMode = .behindWindow
             effect.state = .active
             effect.maskImage = NSImage(size: disk.size, flipped: false) { rect in
@@ -108,5 +109,6 @@ final class WheelSurface: NSView {
             addSubview(backdrop, positioned: .below, relativeTo: ring)
         }
         treatment = next
+        ring.setAccessibilityHelp("Wheel material: " + next.rawValue)
     }
 }

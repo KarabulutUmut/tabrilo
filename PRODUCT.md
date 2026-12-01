@@ -9,7 +9,7 @@ An independent, local desktop toolkit for images, PDFs, and safe archive extract
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
 Owner-accepted Windows 0.2.0 is the functional baseline. The Mac milestone includes Finder and installed package acceptance.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
-Core and Office install separately. Quit one edition and open the other. Each retains its own settings and history.
+macOS presents one Tabrilo app. Optional Word and PowerPoint conversion works offline with an independently installed compatible engine.
 All declared file operations must work offline after normal installation; no accounts or developer runtimes for end users.
 Only opted-in update checks/downloads and explicitly confirmed external links may use the network.
 
@@ -157,6 +157,6 @@ Input hashes, export validity, redaction properties, archive containment, QR beh
 The wheel must work with real Explorer/Finder drags on the claimed platform, not solely inside the app window.
 Installer/uninstaller behavior, offline processing, missing-dependency handling, and signed updates require end-to-end tests.
 Automatic updates must preserve edition, settings, history and exports. Core stays core and Office stays Office.
-A deliberate edition change uses a newer installer. Rejected, interrupted and incompatible updates retain the prior installation.
+Windows retains its existing installer transition until a separate native adoption pass. Rejected, interrupted and incompatible updates retain the prior installation.
 Publish only the OS/architecture/format combinations actually validated. Mac source or CI compilation alone is not Mac desktop validation.
 Do not reduce scope silently. Any incomplete requirement remains an explicit blocker in STATUS.md and the final report.

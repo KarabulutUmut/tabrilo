@@ -11,7 +11,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 dir="$root/artifacts/macos-finder"
 mkdir -p "$dir"
 work=$(mktemp -d "$dir/run.XXXXXXXX")
-xcrun swiftc -O "$root/tests/macos/FinderGesture.swift" -o "$work/FinderGesture"
+cp "$root/tests/macos/FinderGesture.swift" "$work/main.swift"
+xcrun swiftc -O "$work/main.swift" "$root/apps/macos/Sources/ReviewBackground.swift" -o "$work/FinderGesture"
 "$work/FinderGesture" "$1" "$work" > "$work/desktop.log" 2>&1 || {
     cat "$work/desktop.log" >&2; exit 1;
 }

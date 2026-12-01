@@ -18,15 +18,28 @@ cleanup() {
     rm -rf "$apps"
 }
 trap cleanup EXIT
-sh "$root/apps/macos/install-review.sh" "$core" "$apps"
+extract_fixture() {
+    mkdir "$3"
+    /usr/bin/python3 -I - "$root/apps/macos" "$1" "$2" "$3" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+from promote_review import extract, receipt, require
+package = Path(sys.argv[2]).absolute()
+require(receipt(package)["edition"] == sys.argv[3], "Wrong fixture edition")
+extract(package, Path(sys.argv[4]).resolve())
+PY
+}
+extract_fixture "$core" core "$apps/Tabrilo Core"
 coreapp="$apps/Tabrilo Core/Tabrilo.app"
 before=$(shasum -a 256 "$coreapp/Contents/MacOS/Tabrilo")
 env PATH=/usr/bin:/bin "$coreapp/Contents/MacOS/Tabrilo" --office-check "$root/tests/fixtures" "$evidence/core" > "$evidence/core.txt"
-sh "$root/apps/macos/install-review.sh" "$office" "$apps"
+extract_fixture "$office" office "$apps/Tabrilo Office"
 officeapp="$apps/Tabrilo Office/Tabrilo.app"
 env PATH=/usr/bin:/bin "$officeapp/Contents/MacOS/Tabrilo" --office-check "$root/tests/fixtures" "$evidence/office" > "$evidence/office.txt"
 [ "$before" = "$(shasum -a 256 "$coreapp/Contents/MacOS/Tabrilo")" ]
-if sh "$root/apps/macos/install-review.sh" "$core" "$apps" >/dev/null 2>&1; then exit 1; fi
+codesign --verify --deep --strict "$coreapp"
+codesign --verify --deep --strict "$officeapp"
 [ ! -d "$coreapp/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app" ]
 core_id=$(plutil -extract CFBundleIdentifier raw -o - "$coreapp/Contents/Info.plist")
 office_id=$(plutil -extract CFBundleIdentifier raw -o - "$officeapp/Contents/Info.plist")

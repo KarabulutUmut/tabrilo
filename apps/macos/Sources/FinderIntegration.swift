@@ -7,9 +7,11 @@ import Darwin
 final class FinderGestureLease {
     enum Availability: Equatable { case owned, otherEdition, unavailable }
     private let directory: URL
+    private let lockName: String
     private var descriptor: Int32 = -1
     init(directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("com.karabulutumut.tabrilo.gestures", isDirectory: true)) {
+        .appendingPathComponent("com.karabulutumut.tabrilo.gestures", isDirectory: true), lockName: String = "finder.lock") {
+        self.lockName = lockName
         self.directory = directory
     }
 
@@ -24,7 +26,7 @@ final class FinderGestureLease {
         defer { close(parent) }
         var dir = stat()
         guard fstat(parent, &dir) == 0, dir.st_uid == geteuid(), dir.st_mode & 0o022 == 0 else { return .unavailable }
-        let fd = openat(parent, "finder.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let fd = openat(parent, lockName, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { return .unavailable }
         var item = stat()
         guard fstat(fd, &item) == 0, item.st_mode & S_IFMT == S_IFREG, item.st_uid == geteuid(),

@@ -187,11 +187,12 @@ final class MacSettings: NSObject {
         }
         section("Finder gestures", [grants, explanation, allow], in: stack)
         let edition = Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String ?? "core"
-        let name = edition == "office" ? "Office" : "Core"
-        let prefsPath = (state.file.path as NSString).abbreviatingWithTildeInPath
-        let editionNote = detail("Running Tabrilo \(name). Quit this edition before opening the other. Each keeps its own preferences and recent results.")
-        section("Edition", [editionNote, detail(prefsPath)], in: stack)
-        var controls: [NSView] = [detail(OfficeRenderer.statusDescription)]
+        let engineStatus = detail("Checking the offline engine…")
+        Task { [weak engineStatus] in
+            let status = await Task.detached(priority: .utility) { OfficeRenderer.statusDescription }.value
+            engineStatus?.stringValue = status
+        }
+        var controls: [NSView] = [engineStatus]
         if edition == "core" {
             let choose = CommandButton("Choose LibreOffice…") { [weak self] in self?.chooseOffice() }
             let clear = CommandButton("Clear") { [weak self] in OfficeRenderer.configuredBundlePath = nil; self?.changed?() }
@@ -206,7 +207,7 @@ final class MacSettings: NSObject {
             let path = OfficeRenderer.configuredBundlePath ?? OfficeRenderer.userEngineDirectory.path
             controls += [row([choose, show, clear]), detail((path as NSString).abbreviatingWithTildeInPath)]
         }
-        section("Office engine", controls, in: stack)
+        section("Word & PowerPoint conversion", controls, in: stack)
     }
 
     private func showFinderStatus() {

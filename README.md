@@ -112,23 +112,23 @@ On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the H
 Build on Apple Silicon with Xcode Command Line Tools, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
 
 ```sh
-sh apps/macos/build.sh core
-artifacts/macos/Tabrilo.app/Contents/MacOS/Tabrilo --self-check tests/fixtures/navigation.pdf
-open artifacts/macos/Tabrilo.app
+sh apps/macos/build.sh
 sh apps/macos/test-file-operations.sh --cross-volume
-sh apps/macos/package.sh core
-sh apps/macos/package.sh office
+sh apps/macos/package.sh
+sh apps/macos/install-review.sh "$PWD/artifacts/package/macos/$(git rev-parse HEAD)/core"
+open "$HOME/Applications/Tabrilo.app"
 ```
 
-Packaging requires a clean source commit. Each command emits an arm64 ZIP, an app and a review receipt under `artifacts/package/macos/<commit>/<edition>`.
-Office includes LibreOffice. In Core, select the signed Apple Silicon LibreOffice 26.8.3.1 in Settings → Integration.
-Select an existing installation under /Applications or the user-owned renderer folder shown there.
+Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. To roll back, promote the retained earlier Core package.
+Word & PowerPoint conversion uses a separately installed, signed Apple Silicon LibreOffice 26.8.3.1.
+Select it under Settings → Integration, from /Applications or the worker folder shown there.
+Developers can run `sh apps/macos/install-engine.sh <inspected-office-package-directory>` to install the offline component.
 
 Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
 For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
 The default wheel shortcut is Command-Shift-Space. Settings → Shortcuts changes app/editor bindings and the three mode keys.
-Settings → Integration shows Finder permission and edition ownership. Grant Accessibility if you want global Finder gestures.
-Quit one edition before opening the other. Each stores its own history and preferences. Outputs remain beside originals by default.
+Settings → Integration shows Finder permission and gesture ownership. Grant Accessibility if you want global Finder gestures.
+Open ~/Applications/Tabrilo.app for daily use. Outputs remain beside originals by default.
 Copy Path separates exact Unicode paths with a newline. Recent results stores up to 50 published references.
 Choose **Quit Tabrilo** to exit. Closing Home keeps the menu-bar app running when background mode is enabled.
 Regular packages have an unconfigured update channel. See [STATUS.md](STATUS.md) for installed rehearsal and desktop evidence.

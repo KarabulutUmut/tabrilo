@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Foundation
 
 struct CommandCatalog: Decodable {
@@ -62,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let wheel = try DragWheel(spec: spec, catalog: catalog)
             self.wheel = wheel
             let info = Bundle.main.infoDictionary ?? [:]
-            let identity = ["CFBundleShortVersionString", "TabriloEdition", "TabriloChannel", "TabriloSourceRevision"]
+            let identity = ["CFBundleShortVersionString", "TabriloChannel", "TabriloSourceRevision"]
                 .compactMap { info[$0] as? String }.map { $0.count == 40 ? String($0.prefix(12)) : $0 }.joined(separator: " · ")
             let home = WorkspaceWindow(state: state, jobs: jobs, design: wheel.ring.design, identity: "Tabrilo \(identity)")
             self.home = home
@@ -266,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard (1...200).contains(urls.count), urls.allSatisfy(\.isFileURL) else { throw FileProblem("Choose 1–200 local items.") }
                 home?.replace(urls)
                 if !urls.filter(isOffice).isEmpty && !OfficeRenderer.available {
-                    say("Office conversion needs a compatible LibreOffice engine. Choose it in Settings or use the Office edition.")
+                    say("Office conversion needs a compatible LibreOffice engine. Choose it in Settings → Integration.")
                 }
             case "open":
                 let picker = NSOpenPanel()
@@ -441,6 +442,19 @@ if args.count == 2 && args[1] == "--rehearsal-permissions",
         try macSelfCheck(URL(fileURLWithPath: args[2]))
         print("Mac processing and shared contract checks passed.")
     } catch { FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)); exit(1) }
+} else if args.count == 3 && args[1] == "--select-office-engine" {
+    do {
+        try OfficeRenderer.selectEngine(URL(fileURLWithPath: args[2], isDirectory: true))
+        guard UserDefaults.standard.synchronize() else { throw FileProblem("Could not save the selected engine.") }
+        print(OfficeRenderer.statusDescription)
+    } catch { FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)); exit(1) }
+} else if args.count == 2 && args[1] == "--integration-status" {
+    MainActor.assumeIsolated {
+        let w = NSWorkspace.shared
+        print("Bundle=\(Bundle.main.bundlePath) Accessibility=\(AXIsProcessTrusted()) InputMonitoring=\(CGPreflightListenEventAccess()) LoginStatus=\(SMAppService.mainApp.status.rawValue)")
+        print("ReduceTransparency=\(w.accessibilityDisplayShouldReduceTransparency) IncreaseContrast=\(w.accessibilityDisplayShouldIncreaseContrast)")
+        print(OfficeRenderer.statusDescription)
+    }
 } else if args.count == 4 && args[1] == "--office-check" {
     do {
         try OfficeRenderer.check(fixtures: URL(fileURLWithPath: args[2]), destination: URL(fileURLWithPath: args[3]))
@@ -450,9 +464,19 @@ if args.count == 2 && args[1] == "--rehearsal-permissions",
         let app = NSApplication.shared
         let check = args.count == 4 && args[1] == "--desktop-check" ? args[2...3].map { URL(fileURLWithPath: $0) } : []
         let isolated = args.count == 3 && args[1] == "--isolated-state" && args[2].hasPrefix("/") ? URL(fileURLWithPath: args[2]) : nil
+        // Hold the same kernel lock as promotion for the lifetime of an ordinary owner launch.
+        let instance = FinderGestureLease(lockName: "installation.lock")
+        if isolated == nil, check.isEmpty, Bundle.main.bundleIdentifier == "com.karabulutumut.tabrilo.core",
+           instance.acquire() != .owned {
+            let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.karabulutumut.tabrilo.core")
+                .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+            if let other { other.activate(options: [.activateAllWindows]) }
+            else { FileHandle.standardError.write(Data("Tabrilo installation is busy. Retry after promotion.\n".utf8)) }
+            exit(1)
+        }
         let delegate = AppDelegate(desktopCheck: check, isolatedState: isolated)
         app.delegate = delegate
         app.setActivationPolicy(.regular)
-        withExtendedLifetime(delegate) { app.run() }
+        withExtendedLifetime((delegate, instance)) { app.run() }
     }
 }

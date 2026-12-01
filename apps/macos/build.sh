@@ -7,8 +7,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 edition=${1:-core}
 case "$edition" in core|office) ;; *) echo "Choose core or office." >&2; exit 2;; esac
-default="$root/artifacts/macos"
-[ "$edition" = core ] || default="$root/artifacts/macos/office"
+default="$root/artifacts/development.noindex/core"
+[ "$edition" = core ] || default="$root/artifacts/development.noindex/office"
 dest=${2:-$default}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd -P)

@@ -43,6 +43,8 @@ status=$(git status --porcelain)
 [ -z "$status" ] || { echo "Package inputs changed during verification." >&2; exit 1; }
 head=$(git rev-parse HEAD)
 [ "$head" = "$revision" ] || { echo "HEAD changed during package verification." >&2; exit 1; }
+# Retain the checked ZIP, inventory and receipt. Expanded apps are temporary.
+rm -rf "$stage/Tabrilo.app"
 mv "$stage" "$out"
 cat "$out/review.json"
 printf '%s\n' "$out/$name"

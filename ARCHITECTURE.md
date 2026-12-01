@@ -158,9 +158,9 @@ Core and Office have separate compatible targets. Isolated builds alone can read
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
 Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
-Mac review packages embed their edition, channel, architecture, build and source revision. Sparkle 2 checks are manual or opt-in at startup.
+Mac promotion validates the Core receipt, signed bundle and prior executable, then replaces ~/Applications/Tabrilo.app on the same volume.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
-Both editions render through a network-denied App Sandbox worker. Office bundles LibreOffice. Core verifies the selected native engine's version, signature and architecture.
+The Core worker verifies the selected external engine before offline rendering. App updates preserve its location and independent signature.
 Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
 
 PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
@@ -221,7 +221,7 @@ Local scripts cover environment checks, builds, tests, packaging, documentation
 budgets, shared manifests and workflow validation. Real failures return nonzero.
 Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
-Mac CI packages core and runs real processing and transfer tests. Office packaging is separately dispatchable. Windows checks and installed rehearsals retain their own runners.
+Mac CI checks the canonical package. Legacy Office remains a dispatchable offline fixture. Windows checks and installed rehearsals retain their own runners.
 Do not let green shared-contract checks imply that unimplemented Mac features work.
 Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
 Report the actual launch/package paths, last passing commands, remaining blockers, and exact next run.

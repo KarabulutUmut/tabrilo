@@ -1,37 +1,5 @@
 import AppKit
 
-/// Owned backgrounds keep real WindowServer composition visible without capturing personal windows.
-@MainActor
-private final class ReviewBackground: NSView {
-    var sample = "light" { didSet { needsDisplay = true } }
-    override func draw(_ dirtyRect: NSRect) {
-        (sample == "light" ? NSColor(white: 0.94, alpha: 1) : NSColor(white: 0.10, alpha: 1)).setFill()
-        bounds.fill()
-        if sample == "detailed" {
-            let hues: [NSColor] = [.systemIndigo, .systemTeal, .systemOrange, .systemBlue]
-            for i in -3..<11 {
-                let x = CGFloat(i) * 55
-                let band = NSBezierPath()
-                band.move(to: NSPoint(x: x, y: 0))
-                band.line(to: NSPoint(x: x + 36, y: 0))
-                band.line(to: NSPoint(x: x + 175, y: bounds.maxY))
-                band.line(to: NSPoint(x: x + 139, y: bounds.maxY))
-                band.close()
-                hues[(i + 4) % hues.count].withAlphaComponent(0.65).setFill()
-                band.fill()
-            }
-        }
-        let ink = sample == "light" ? NSColor(white: 0.72, alpha: 1) : NSColor(white: 0.68, alpha: 1)
-        for i in 1...8 {
-            let y = CGFloat(i) * 52
-            ink.withAlphaComponent(0.6).setStroke()
-            NSBezierPath.strokeLine(from: NSPoint(x: 18, y: y), to: NSPoint(x: bounds.maxX - 18, y: y))
-            ("Survey \(i)   •   Field notes" as NSString).draw(at: NSPoint(x: 20, y: y + 3),
-                withAttributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: ink])
-        }
-    }
-}
-
 @MainActor
 enum WheelReviewCheck {
     static func run(app: AppDelegate, wheel: DragWheel, file: URL, evidence: URL) async throws {
@@ -77,6 +45,7 @@ enum WheelReviewCheck {
             process.waitUntilExit()
             guard process.terminationStatus == 0, NSImage(contentsOf: url) != nil else { throw FileProblem("Material capture failed.") }
         }
+        var captures: [[String: String]] = []
         for (index, name) in ["convert", "tools", "actions"].enumerated() {
             let flags: [NSEvent.ModifierFlags] = [.shift, .control, .option]
             wheel.keyboardModifierChanged([])
@@ -86,11 +55,19 @@ enum WheelReviewCheck {
                 background.sample = sample
                 wheel.panel.appearance = NSAppearance(named: sample == "light" ? .aqua : .darkAqua)
                 try await capture(name + "-" + sample)
+                captures.append(["file": "wheel-" + name + "-" + sample + ".png", "treatment": wheel.surface.treatment!.rawValue,
+                                 "appearance": wheel.panel.effectiveAppearance.name.rawValue])
             }
         }
         for variant in [WheelSurface.Treatment.frosted, .solid] {
             wheel.surface.reviewTreatment = variant
-            try await capture(variant.rawValue)
+            try await capture("requested-" + variant.rawValue + "-effective-" + wheel.surface.treatment!.rawValue)
         }
+        let system = NSWorkspace.shared
+        let evidenceInfo: [String: Any] = ["captures": captures, "bundle": Bundle.main.bundlePath,
+            "reduceTransparency": system.accessibilityDisplayShouldReduceTransparency,
+            "increaseContrast": system.accessibilityDisplayShouldIncreaseContrast]
+        try JSONSerialization.data(withJSONObject: evidenceInfo, options: [.prettyPrinted, .sortedKeys])
+            .write(to: evidence.appendingPathComponent("wheel-treatment.json"), options: .atomic)
     }
 }

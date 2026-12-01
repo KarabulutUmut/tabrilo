@@ -17,18 +17,27 @@ id="com.karabulutumut.tabrilo.rehearsal.$edition.$run"
 channel="rehearsal-$edition-arm64"
 work=$(mktemp -d "${TMPDIR:-/tmp}/tabrilo-update.XXXXXXXX")
 evidence="$root/artifacts/macos/rehearsals/$run"
-mkdir -p "$evidence" "$work/feed" "$work/keys" "$work/new"
-destination="$HOME/Applications/Tabrilo Rehearsals/$run"
-mkdir -p "$destination"
-state="$HOME/Library/Application Support/$id"
-mkdir "$state"
+destination=
+owned_state=
+owned_engine=
 server=
 cleanup() {
     if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
     if [ -x "$work/consent" ]; then "$work/consent" "$id" quit cleanup >/dev/null 2>&1 || true; fi
+    if [ "$owned_engine" = "$HOME/Library/Application Scripts/$id.office-worker" ]; then rm -rf "$owned_engine"; fi
+    if [ "$owned_state" = "$HOME/Library/Application Support/$id" ]; then
+        defaults delete "$id" >/dev/null 2>&1 || true
+        rm -rf "$owned_state"
+    fi
+    if [ -n "$destination" ]; then rm -rf "$destination"; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
+mkdir -p "$evidence" "$work/feed" "$work/keys" "$work/new" "$HOME/Applications"
+destination=$(mktemp -d "$HOME/Applications/.tabrilo-rehearsal.XXXXXXXX")
+state="$HOME/Library/Application Support/$id"
+mkdir "$state"
+owned_state=$state
 printf 'Rehearsal %s, %s\nInstallation %s\nEvidence %s\n' "$edition" "$scenario" "$destination" "$evidence"
 xcrun swiftc apps/macos/Tests/RehearsalKey.swift -o "$work/keygen"
 "$work/keygen" "$work/keys"
@@ -93,6 +102,14 @@ permission_receipt() {
     return 1
 }
 permission_receipt "$evidence/permissions-before.txt"
+if [ -n "${TABRILO_REHEARSAL_ENGINE:-}" ]; then
+    [ "$edition" = core ]
+    engine_dir="$HOME/Library/Application Scripts/$id.office-worker"
+    mkdir -m 700 "$engine_dir"
+    owned_engine=$engine_dir
+    ditto "$TABRILO_REHEARSAL_ENGINE" "$engine_dir/LibreOffice.app"
+    "$testbin" --select-office-engine "$engine_dir/LibreOffice.app"
+fi
 old_hash=$(shasum -a 256 "$testbin" | cut -d' ' -f1)
 new_hash=$(shasum -a 256 "$work/new/Tabrilo.app/Contents/MacOS/Tabrilo" | cut -d' ' -f1)
 [ "$old_hash" != "$new_hash" ]
@@ -154,6 +171,9 @@ else
     [ "$actual_hash" = "$old_hash" ]
 fi
 permission_receipt "$evidence/permissions-after.txt"
+if [ -n "$owned_engine" ]; then
+    [ "$(defaults read "$id" OfficeRendererBundle)" = "$engine_dir/LibreOffice.app" ]
+fi
 env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
 codesign --verify --deep --strict "$destination/Tabrilo.app"
 jq -n --arg id "$id" --arg edition "$edition" --arg scenario "$scenario" --arg build "$actual" --arg install "$destination" \

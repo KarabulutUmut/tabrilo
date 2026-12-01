@@ -28,6 +28,8 @@ Define borders, hover, pressed, disabled, selection, and keyboard focus as deriv
 Validate actual text/control contrast in both themes; these tokens are not an accessibility certification.
 Use color with text/icons, never color alone for success, warning, destructive actions, or selection.
 The Mac wheel uses one masked NSVisualEffectView with popover material and behind-window blending on macOS 15 and later.
+The disk and sector tints and material opacity come from shared tokens. The drag rejection panels keep their own opacity.
+Compare the held Finder and keyboard wheels over the same detailed, light and dark surfaces. Record effective treatment with captures.
 The tested macOS 26 NSGlassEffectView drew a faceted outer edge on the transparent panel. The masked material preserves the circular rim.
 Reduce Transparency or increased contrast selects an opaque disk.
 A graphite or light rim encloses neutral sectors. A heavier outline and teal selection identify the active command.

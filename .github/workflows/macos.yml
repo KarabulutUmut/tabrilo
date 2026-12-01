@@ -32,6 +32,8 @@ jobs:
         run: ./scripts/check-manifests.ps1
       - name: Test archive publication and Move
         run: sh apps/macos/test-file-operations.sh
+      - name: Verify profile migration and path boundaries
+        run: python3 -B tests/macos/test_review.py
       - name: Package and run installed core processing checks
         run: sh apps/macos/package.sh core
       - name: Inspect the package receipt

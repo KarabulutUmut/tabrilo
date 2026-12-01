@@ -47,10 +47,9 @@ enum OfficeRenderer {
     static var available: Bool { (try? OfficeEngine.executable(in: selectedRenderer())) != nil }
     static var statusDescription: String {
         do {
-            _ = try OfficeEngine.executable(in: selectedRenderer())
-            return (isOfficeEdition ? "Bundled" : "Selected") + " LibreOffice " + requiredVersion
-                + " · arm64 · The Document Foundation signature checked at conversion."
-        } catch { return error.localizedDescription }
+            _ = try OfficeEngine.verifiedExecutable(in: selectedRenderer())
+            return "Enabled · Works offline with LibreOffice " + requiredVersion
+        } catch { return "Setup or repair needed · " + error.localizedDescription }
     }
 
     static func selectEngine(_ url: URL) throws {
