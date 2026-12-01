@@ -138,7 +138,7 @@ internal sealed class QuickOperations(OperationContext context, Window? owner, P
             }
             if (FileKinds.Classify(input) == "office")
             {
-                var engine = new OfficeRenderer(preferences.OfficeExecutable, pdf);
+                var engine = new OfficeRenderer(pdf);
                 var output = await engine.RenderAsync(input, ExportPdf, cancel);
                 return new(input, output, "Static layout. Check fonts, tables and pagination in the result.");
             }

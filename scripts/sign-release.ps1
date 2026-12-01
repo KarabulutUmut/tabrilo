@@ -16,7 +16,7 @@ try {
     $package = Get-Content -Raw (Join-Path $setup.DirectoryName 'payload/package-identity.json') | ConvertFrom-Json
     $materials = Get-Content -Raw "$TabriloRoot/packaging/materials.json" | ConvertFrom-Json -AsHashtable
     if ($package.sourceCommit -cne $ApprovedCommit -or (git -C $TabriloRoot rev-parse HEAD) -cne $ApprovedCommit -or
-        (git -C $TabriloRoot status --porcelain) -or $package.flavor -notin 'core','office' -or $package.channel -ne 'stable' -or
+        (git -C $TabriloRoot status --porcelain) -or $package.flavor -cne 'office' -or $package.channel -ne 'stable' -or
         $env:TABRILO_APPROVED_RELEASE_COMMIT -cne $ApprovedCommit) { throw 'An approved clean stable candidate is required.' }
     foreach ($component in $materials['windows-x64'][$package.flavor]) {
         if ($materials.components[$component].status -ne 'approved') { throw "Distribution gate is open for $component." }
@@ -34,7 +34,7 @@ try {
     }
     $config = Get-Content (Join-Path $TabriloRoot 'shared/contracts/windows-update.json') -Raw | ConvertFrom-Json
     if ($config.channel -ne 'stable' -or $config.platform -ne 'windows-x64' -or
-        $config.feed -notmatch '^https://' -or !$config.publicKey -or $env:TABRILO_WINDOWS_TIMESTAMP_SERVER -notmatch '^https://') {
+        $config.feed -cne 'https://karabulutumut.github.io/tabrilo/updates/windows-x64.xml' -or !$config.publicKey -or $env:TABRILO_WINDOWS_TIMESTAMP_SERVER -notmatch '^https://') {
         throw 'The production HTTPS update channel and trust anchor must be reviewed and configured.'
     }
     if ($config.installerOrigin -ne 'https://github.com' -or
@@ -43,7 +43,7 @@ try {
         throw 'Check the approved repository and installer origins.'
     }
     $setup = Get-Item -LiteralPath $Installer
-    if ($setup.Name -ne "Tabrilo-$Version-win-x64-$($package.flavor)-Setup.exe" -or $setup.VersionInfo.ProductVersion -ne $Version) {
+    if ($setup.Name -ne "Tabrilo-$Version-win-x64-Setup.exe" -or $setup.VersionInfo.ProductVersion -ne $Version) {
         throw 'The installer filename or embedded version is invalid.'
     }
 
@@ -88,8 +88,8 @@ try {
         if ($validator.VerifySignatureOfFile($signature, $setup.FullName).ToString() -ne 'Valid') {
             throw 'Strict installer signature verification failed.'
         }
-        $appcast = Join-Path $setup.DirectoryName "appcast-$($package.flavor).xml"
-        $asset = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/windows-x64-v$Version/$($setup.Name)"
+        $appcast = Join-Path $setup.DirectoryName "windows-x64.xml"
+        $asset = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$Version/$($setup.Name)"
         @"
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>

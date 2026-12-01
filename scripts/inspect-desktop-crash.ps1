@@ -9,7 +9,7 @@ if (!(Test-Path -LiteralPath $cdb)) {
     return
 }
 $symbols = "srv*$env:RUNNER_TEMP/TabriloSymbols*https://msdl.microsoft.com/download/symbols"
-$hostExe = (Resolve-Path "$PSScriptRoot/../tests/windows/Tabrilo.DesktopTests/bin/Release/net10.0-windows10.0.19041.0/Tabrilo.DesktopTests.exe").Path
+$hostExe = (Resolve-Path "$PSScriptRoot/../tests/windows/Tabrilo.DesktopTests/bin/Release/net10.0-windows10.0.19041.0/win-x64/Tabrilo.DesktopTests.exe").Path
 $arguments = @('-G','-c','sxe -c "k 32; gn" -c2 "k 32; gn" 0xc000000d; g',$hostExe,$Image,$Document)
 & $cdb -y $symbols @arguments |
     Select-String 'Child-SP|RetAddr|[a-zA-Z_0-9]+![a-zA-Z_?~:0-9]+|\+0x[0-9a-f]+' | ForEach-Object Line

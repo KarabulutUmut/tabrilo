@@ -30,6 +30,15 @@ public partial class MainWindow : Window
     private Wheel? wheel;
     private string page = "home";
     private bool quitting;
+    private readonly System.Windows.Threading.DispatcherTimer updateTimer = new();
+    private DateTimeOffset nextUpdateCheck;
+    private void CheckWhenIdle()
+    {
+        if (quitting || !Updates.Configured || !preferences.CheckUpdatesOnStartup || state.Busy ||
+            wheel != null || !IsEnabled || DateTimeOffset.UtcNow < nextUpdateCheck) return;
+        nextUpdateCheck = DateTimeOffset.UtcNow.AddDays(1);
+        _ = Dispatch("updates");
+    }
 
     public MainWindow()
     {
@@ -56,7 +65,13 @@ public partial class MainWindow : Window
         {
             if (App.InputPaths.Length != 0) Add(App.InputPaths);
             else Render();
-            if (preferences.CheckUpdatesOnStartup && Updates.Configured) _ = Dispatch("updates");
+            if (Updates.Configured)
+            {
+                updateTimer.Interval = TimeSpan.FromMinutes(1);
+                updateTimer.Tick += (_, _) => CheckWhenIdle();
+                updateTimer.Start();
+                CheckWhenIdle();
+            }
         };
         PreviewKeyDown += OnKey;
         DragOver += OnDrag;
@@ -66,6 +81,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             SystemEvents.UserPreferenceChanged -= ThemeChanged;
+            updateTimer.Stop();
             drag.Dispose();
             wheel?.Close();
             desktop.Dispose();
@@ -295,7 +311,7 @@ public partial class MainWindow : Window
         panel.Children.Add(target);
         Controls.Heading(drop, "Drop files here", 18);
         var modes = preferences.ModeKeys;
-        drop.Children.Add(Controls.Text($"While dragging, tap {modes[0]} for formats, {modes[1]} for tools, or {modes[2]} for file actions.", secondary: true));
+        drop.Children.Add(Controls.Text($"Drag in Explorer. Tap {modes[0]} for Convert, {modes[1]} for Tools, or {modes[2]} for Actions.", secondary: true));
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         buttons.Children.Add(Controls.Button("Choose files…", () => _ = Dispatch("open"), true));
         buttons.Children.Add(Controls.Button("Paste", () => _ = Dispatch("paste")));
@@ -318,7 +334,7 @@ public partial class MainWindow : Window
         actions.Children.Add(Controls.Button($"Actions wheel · {key}", () => _ = Dispatch("wheel")));
         panel.Children.Add(actions);
         var applicable = Enum.GetValues<WheelMode>().SelectMany(mode => WheelCatalog.Shared.For(mode, CurrentInputs(),
-            preferences.ShowWebP, Tabrilo.Processing.OfficeRenderer.Available(preferences.OfficeExecutable))).ToArray();
+            preferences.ShowWebP, Tabrilo.Processing.OfficeRenderer.Available)).ToArray();
         if (applicable.Length == 0)
         {
             panel.Children.Add(Controls.Text("The selected file types have no common action. Remove incompatible files to continue."));
@@ -389,9 +405,10 @@ public partial class MainWindow : Window
             for (var i = 0; i < modeKeys.Length; i++) modeKeys[i].SelectedItem = WheelCatalog.Shared.Bindings[i];
         }));
         var optionalWebP = Controls.Checkbox(panel, "Include WebP in Convert", preferences.ShowWebP);
-        var office = Controls.Field(panel, "LibreOffice soffice.com (optional)", preferences.OfficeExecutable ?? "", 2048);
+        var bindingsPanel = new StackPanel();
+        panel.Children.Add(new Expander { Header = "Keyboard shortcuts", Content = bindingsPanel });
         var fields = Commands.All.Where(command => command.Shortcut is not null).ToDictionary(command => command,
-            command => Controls.Field(panel, command.Label, Binding(command)!, 30));
+            command => Controls.Field(bindingsPanel, command.Label, Binding(command)!, 30));
         Controls.Heading(panel, "Files and privacy", 16);
         var destination = Controls.Field(panel, "Always export to this folder (blank uses source folder)", preferences.ExportDirectory ?? "", 2048);
         var clipboardFolder = Controls.Field(panel, "Clipboard export folder (optional)", preferences.ClipboardDirectory ?? "", 2048);
@@ -405,7 +422,14 @@ public partial class MainWindow : Window
         Controls.Heading(panel, "Updates and about", 16);
         panel.Children.Add(Controls.Text(App.BuildName + " · " +
             (Updates.Configured ? App.Metadata("Channel") + " · Windows x64" : "Update channel is unconfigured."), secondary: true));
-        var autoCheck = Controls.Checkbox(panel, "Check for updates on startup", preferences.CheckUpdatesOnStartup);
+        panel.Children.Add(Controls.Text(Tabrilo.Processing.OfficeRenderer.Available
+            ? "Word & PowerPoint conversion — Included, works offline" : "Word & PowerPoint converter unavailable", secondary: true));
+        if (Tabrilo.Processing.OfficeRenderer.Available)
+            panel.Children.Add(Controls.Text("LibreOffice 26.8.3.1", 12, true));
+        var notices = Path.Combine(AppContext.BaseDirectory, "licenses");
+        if (Directory.Exists(notices))
+            panel.Children.Add(Controls.Button("Component licenses", () => TryDesktop(() => Desktop.OpenResult(notices))));
+        var autoCheck = Controls.Checkbox(panel, "Check for updates at startup and daily", preferences.CheckUpdatesOnStartup);
         autoCheck.IsEnabled = Updates.Configured;
         if (Updates.Configured) panel.Children.Add(Controls.Button("Check for updates…", () => _ = Dispatch("updates")));
         panel.Children.Add(Controls.Button("Save preferences", () =>
@@ -429,13 +453,11 @@ public partial class MainWindow : Window
             { state.Status = "Enter conversion quality from 1 to 100."; return; }
             var bindings = modeKeys.Select(key => (string)key.SelectedItem).ToArray();
             if (bindings.Distinct().Count() != 3) { state.Status = "Choose a different key for each wheel."; return; }
-            if (office.Text.Trim().Length > 0 && !Tabrilo.Processing.OfficeRenderer.Available(office.Text.Trim()))
-            { state.Status = "Choose an existing LibreOffice soffice.com executable."; return; }
             var desired = preferences with
             {
                 Appearance = (string)appearance.SelectedItem, ModeKeys = bindings,
                 CheckUpdatesOnStartup = autoCheck.IsChecked == true,
-                ShowWebP = optionalWebP.IsChecked == true, OfficeExecutable = office.Text.Trim(), JpegQuality = jpgQuality, WebPQuality = webQuality,
+                ShowWebP = optionalWebP.IsChecked == true, JpegQuality = jpgQuality, WebPQuality = webQuality,
                 KeepHistory = history.IsChecked == true, UseTray = tray.IsChecked == true, StartAtLogin = startup.IsChecked == true,
                 ExportDirectory = export, ClipboardDirectory = clip,
                 Shortcuts = shortcuts,
@@ -457,6 +479,7 @@ public partial class MainWindow : Window
     private async Task CheckForUpdate()
     {
         if (state.Busy || !Updates.Configured) return;
+        nextUpdateCheck = DateTimeOffset.UtcNow.AddDays(1);
         using var cancellation = new CancellationTokenSource();
         job = cancellation;
         state.Busy = true;

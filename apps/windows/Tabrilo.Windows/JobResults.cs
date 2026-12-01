@@ -22,7 +22,7 @@ internal sealed class JobResults : IDisposable
         notice?.Close();
         var panel = new StackPanel { Margin = new Thickness(12) };
         panel.Children.Add(Controls.Text(text));
-        var buttons = new WrapPanel();
+        var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(Controls.Button(button, click));
         if (output != null) buttons.Children.Add(Controls.Button("Reveal", () => Desktop.Reveal(output)));
         buttons.Children.Add(Controls.Button("Dismiss", () => notice?.Close()));
@@ -54,7 +54,7 @@ internal sealed class JobResults : IDisposable
 
     public JobResults()
     {
-        window = Dialogs.WindowFor(null, "Results", jobs, 480, 365);
+        window = Dialogs.WindowFor(null, "Jobs", jobs, 480, 365);
         window.ShowActivated = false;
         window.Closing += Hide;
     }

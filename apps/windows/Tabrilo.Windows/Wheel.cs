@@ -19,12 +19,25 @@ internal sealed class Wheel : Window
     private static double Inner => WheelCatalog.Shared.InnerRadius;
     private static double Outer => WheelCatalog.Shared.OuterRadius;
     private int sectors = 6;
-    private static Brush Disk => Palette(nameof(Disk));
-    private static Brush Segment => Palette(nameof(Segment));
-    private static Brush Selected => Palette(nameof(Selected));
-    private static Brush Rim => Palette(nameof(Rim));
-    private static Brush Mint => Palette(nameof(Mint));
-    private static Brush Muted => Palette(nameof(Muted));
+    private WheelBackdrop? backdrop;
+    private readonly System.Windows.Shapes.Ellipse disk;
+    private readonly TextBlock fileCount;
+    private static Brush Resource(string name) => (Brush)Application.Current.FindResource(name);
+    private readonly Dictionary<(string, double), Brush> tints = [];
+    private Brush Face(string dark, string light, double alpha)
+    {
+        if (backdrop != null && tints.TryGetValue((dark, alpha), out var cached)) return cached;
+        var brush = Theme.Dark ? Palette(dark) : Resource(light);
+        if (backdrop is null) return brush;
+        var tint = brush.Clone();
+        tint.Opacity = alpha;
+        tint.Freeze();
+        return tints[(dark, alpha)] = tint;
+    }
+    private Brush Segment => Face("Segment", "Surface", Theme.Material.SectorAlpha);
+    private Brush Selected => Face("Selected", "Accent", Theme.Material.SelectedAlpha);
+    private Brush Rim => Face("Muted", "Border", Theme.Material.RimAlpha);
+    private Brush Mint => Theme.Dark ? Palette("Mint") : Resource("Accent");
     private static Brush Palette(string name) => (Brush)Application.Current.FindResource("Wheel" + name);
 
     private readonly bool external;
@@ -44,7 +57,7 @@ internal sealed class Wheel : Window
     private bool closed;
 
     private enum DragState { Proposed, Acquired, Outside, Committed, Cancelled }
-    private sealed record Slot(int Index, string Command, Button Button, System.Windows.Shapes.Path Path);
+    private sealed record Slot(int Index, string Command, Button Button, System.Windows.Shapes.Path Path, TextBlock Label, System.Windows.Shapes.Path Icon);
 
     public Wheel(string[] files, Preferences preferences, WheelMode mode, Action<string, string[]> invoke, bool external)
     {
@@ -65,27 +78,33 @@ internal sealed class Wheel : Window
         UseLayoutRounding = true;
         AllowDrop = external;
         KeyboardNavigation.SetTabNavigation(canvas, KeyboardNavigationMode.Cycle);
-        var disk = new System.Windows.Shapes.Ellipse
+        disk = new System.Windows.Shapes.Ellipse
         {
-            Width = Diameter, Height = Diameter, Fill = SystemParameters.HighContrast ? SystemColors.WindowBrush : Disk, Stroke = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Rim, StrokeThickness = 1.5,
+            Width = Diameter, Height = Diameter, Fill = SystemParameters.HighContrast ? SystemColors.WindowBrush : Face("Disk", "Surface", Theme.Material.DiskAlpha), Stroke = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Rim, StrokeThickness = 1.5,
             IsHitTestVisible = false
         };
         canvas.Children.Add(disk);
         hint = new TextBlock
         {
-            Width = 91, Height = 58, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
-            Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Muted, FontSize = 12, IsHitTestVisible = false,
+            Width = 96, Height = 39, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+            Foreground = Resource("Text"), FontSize = Theme.Material.CenterSize, FontWeight = FontWeights.SemiBold, IsHitTestVisible = false,
             Text = external ? "Waiting for dragged files" : "Choose an action\nEsc to cancel"
         };
         Canvas.SetLeft(hint, Center - hint.Width / 2);
         Canvas.SetTop(hint, Center - 20);
         canvas.Children.Add(hint);
+        fileCount = new TextBlock { Width = 96, TextAlignment = TextAlignment.Center, FontSize = Theme.Material.LabelSize,
+            Foreground = Resource("Text"), IsHitTestVisible = false };
+        Canvas.SetLeft(fileCount, Center - 48);
+        Canvas.SetTop(fileCount, Center + 3);
+        canvas.Children.Add(fileCount);
         canvas.Background = Brushes.Transparent;
         Content = new Viewbox { Child = canvas };
         Closed += (_, _) =>
         {
             closed = true;
             deadline.Stop();
+            backdrop?.Dispose();
             foreach (var window in rejectionWindows) window.Close();
             rejectionWindows.Clear();
         };
@@ -107,29 +126,38 @@ internal sealed class Wheel : Window
         }
         else
         {
-            Loaded += (_, _) => slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus();
+            Loaded += (_, _) => { ScheduleBackdrop(); slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus(); };
             canvas.MouseLeftButtonUp += (_, args) => { if (args.OriginalSource == canvas) Close(); };
         }
         Rebuild();
     }
 
+    private void ScheduleBackdrop() => Dispatcher.BeginInvoke(() =>
+    {
+        if (closed || released) return;
+        backdrop = WheelBackdrop.TryShow(new WindowInteropHelper(this).Handle, Theme.Dark);
+        System.Windows.Automation.AutomationProperties.SetHelpText(this, backdrop == null ? "Solid wheel" : "System acrylic wheel");
+        if (backdrop == null) return;
+        disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha);
+        disk.Stroke = Rim;
+        foreach (var slot in slots) Paint(slot, slot.Button.IsKeyboardFocused || slot == hovered);
+    }, DispatcherPriority.Background);
+
+    private Slot? hovered;
     private void Rebuild()
     {
         foreach (var slot in slots) canvas.Children.Remove(slot.Button);
         slots.Clear();
+        hovered = null;
         var commands = WheelCatalog.Shared.For(mode, files, preferences.ShowWebP,
-            Tabrilo.Processing.OfficeRenderer.Available(preferences.OfficeExecutable));
+            Tabrilo.Processing.OfficeRenderer.Available);
         sectors = Math.Max(2, commands.Length);
-        hint.Text = commands.Length == 0 ? $"No {mode.ToString().ToLowerInvariant()} for this selection" : mode.ToString();
+        hint.Text = commands.Length == 0 ? "No actions" : mode.ToString();
+        fileCount.Text = files.Length == 1 ? "1 file" : $"{files.Length} files";
         for (var i = 0; i < commands.Length; i++)
         {
             var command = commands[i];
-            var label = command.Id switch
-            {
-                "image.metadata" or "pdf.metadata" => "Metadata", "pdf.compress" or "image.compress" => "Compress",
-                "image.edit" => "Edit", "pdf.organize" => "Organize", "pdf.split" => "Split",
-                "pdf.merge" => "Merge", "archive.extract" => "Extract", _ => command.Label
-            };
+            var label = WheelArtwork.Label(command.Id, command.Label);
             Add(label, command.Id, i, true);
         }
     }
@@ -145,22 +173,24 @@ internal sealed class Wheel : Window
     private void Add(string label, string command, int index, bool available)
     {
         var angle = -Math.PI / 2 + index * Math.Tau / sectors;
-        var midpoint = At(angle, (Inner + Outer) / 2 + 6);
-        var glyph = WheelCatalog.Shared.Symbols[command];
+        var midpoint = At(angle, (Inner + Outer) / 2);
         var shape = new System.Windows.Shapes.Path
         {
-            Data = Sector(index, sectors), Fill = SystemParameters.HighContrast ? SystemColors.WindowBrush : Segment, Stroke = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Rim, StrokeThickness = 1, IsHitTestVisible = !external
+            Data = Sector(index, sectors), Fill = Segment, Stroke = Rim, StrokeThickness = .65, IsHitTestVisible = !external
         };
-        var text = new TextBlock
-        {
-            Text = glyph + "\n" + label, FontSize = 11.5, FontWeight = FontWeights.SemiBold, LineHeight = 14,
-            Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : available ? Brushes.White : Muted, TextWrapping = TextWrapping.Wrap, Width = 87,
-            TextAlignment = TextAlignment.Center, IsHitTestVisible = false
-        };
+        var icon = new System.Windows.Shapes.Path { Data = WheelArtwork.Icon(command), StrokeThickness = 1.7,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
+        var iconCanvas = new Canvas { Width = 24, Height = 24, Children = { icon } };
+        var symbol = new Viewbox { Width = Theme.Material.IconSize, Height = Theme.Material.IconSize, Child = iconCanvas, IsHitTestVisible = false };
+        var text = new TextBlock { Text = label, FontSize = Theme.Material.LabelSize, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, Width = 84, TextAlignment = TextAlignment.Center, IsHitTestVisible = false };
         var interior = new Canvas { Width = Diameter, Height = Diameter };
         interior.Children.Add(shape);
+        Canvas.SetLeft(symbol, midpoint.X - symbol.Width / 2);
+        Canvas.SetTop(symbol, midpoint.Y - 8 - symbol.Height / 2);
+        interior.Children.Add(symbol);
         Canvas.SetLeft(text, midpoint.X - text.Width / 2);
-        Canvas.SetTop(text, midpoint.Y - (label.Length > 14 ? 24 : 16));
+        Canvas.SetTop(text, midpoint.Y + 5);
         interior.Children.Add(text);
         var template = new ControlTemplate(typeof(Button));
         template.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -170,9 +200,10 @@ internal sealed class Wheel : Window
             Background = null, Margin = new Thickness(0), Padding = new Thickness(0), IsEnabled = available,
             IsHitTestVisible = !external, FocusVisualStyle = null, Opacity = available ? 1 : .49
         };
-        System.Windows.Automation.AutomationProperties.SetName(button, label);
+        System.Windows.Automation.AutomationProperties.SetName(button, Commands.All.First(item => item.Id == command).Label);
         button.Click += (_, _) => Choose(command);
-        var slot = new Slot(index, command, button, shape);
+        var slot = new Slot(index, command, button, shape, text, icon);
+        Paint(slot, false);
         button.MouseEnter += (_, _) => Paint(slot, true);
         button.MouseLeave += (_, _) => Paint(slot, button.IsKeyboardFocused);
         button.GotKeyboardFocus += (_, _) => Paint(slot, true);
@@ -181,12 +212,15 @@ internal sealed class Wheel : Window
         slots.Add(slot);
     }
 
-    private static void Paint(Slot slot, bool active)
+    private void Paint(Slot slot, bool active)
     {
         active &= slot.Button.IsEnabled;
-        slot.Path.Fill = SystemParameters.HighContrast ? SystemColors.WindowBrush : active ? Selected : Segment;
+        slot.Path.Fill = SystemParameters.HighContrast ? (active ? SystemColors.HighlightBrush : SystemColors.WindowBrush) : active ? Selected : Segment;
+        slot.Label.Foreground = SystemParameters.HighContrast ? (active ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush) :
+            active ? Brushes.White : Resource("Text");
+        slot.Icon.Stroke = active || Theme.Dark || SystemParameters.HighContrast ? slot.Label.Foreground : Resource("Accent");
         slot.Path.Stroke = SystemParameters.HighContrast ? (active ? SystemColors.HighlightBrush : SystemColors.WindowTextBrush) : active ? Mint : Rim;
-        slot.Path.StrokeThickness = active ? 2.5 : 1;
+        slot.Path.StrokeThickness = active ? Theme.Material.FocusWidth : .65;
     }
 
     internal static Geometry Sector(int index, int sectors = 7)
@@ -226,6 +260,7 @@ internal sealed class Wheel : Window
                 files = received;
                 CoverExternalTargets();
                 if (closed) return;
+                ScheduleBackdrop();
                 Rebuild();
             }
             dragState = DragState.Acquired;
@@ -233,7 +268,12 @@ internal sealed class Wheel : Window
             Opacity = 1;
         }
         var slot = FindSlot(args.GetPosition(canvas));
-        foreach (var candidate in slots) Paint(candidate, candidate == slot);
+        if (slot != hovered)
+        {
+            if (hovered != null) Paint(hovered, false);
+            if (slot != null) Paint(slot, true);
+            hovered = slot;
+        }
         if (dragState == DragState.Acquired && slot is not null && (args.AllowedEffects & DragDropEffects.Copy) != 0)
             args.Effects = DragDropEffects.Copy;
     }
@@ -277,7 +317,8 @@ internal sealed class Wheel : Window
     {
         if (dragState != DragState.Acquired) return;
         dragState = DragState.Outside;
-        foreach (var slot in slots) Paint(slot, false);
+        if (hovered != null) Paint(hovered, false);
+        hovered = null;
         if (released) Cancel();
     }
 
@@ -299,6 +340,8 @@ internal sealed class Wheel : Window
         if (escaped || dragState != DragState.Acquired || releaseSlot is null)
         {
             dragState = DragState.Cancelled;
+            backdrop?.Dispose();
+            backdrop = null;
             Opacity = .005;
         }
         // Keep a neutral OLE target alive until Explorer has consumed mouse-up.

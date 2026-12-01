@@ -1,9 +1,46 @@
 # Tabrilo review status
 
-The owner accepted the Mac 0.2.2 glass wheel, Finder gestures, one application search result and one enabled Accessibility entry.
-Windows 0.2.0 remains owner-accepted. [PR #9](https://github.com/KarabulutUmut/tabrilo/pull/9) contains the bundled Mac implementation.
+The owner accepted Windows 0.2.0 and the Mac glass wheel. The Mac single-bundle implementation merged in PR #9.
+[Windows review PR #12](https://github.com/KarabulutUmut/tabrilo/pull/12) starts at merged main `6b16d0f284cae0e7cd042f71ca62220a456b7689`.
 
-## Installation and recovery
+## Windows installation and evidence
+
+Windows x64 0.2.4, build `20261201-222133-e8f094bb`, executable source `bf5c5c1495f5a79dd9ece1de20724337d8ebc03c`.
+Launch Start → Tabrilo or `%LOCALAPPDATA%\Programs\Tabrilo\versions\0.2.4\Tabrilo.exe`. One per-user installation includes offline Office.
+The local review receipt is `artifacts/verification/windows-bundled/windows-x64.json`. Its installer and executable fields are absolute paths.
+Setup SHA-256 `48ACFB3C96704EE9DF4ED72DE610D5745EB332BBEE628A07F9AC7E0F1CF77AC9`.
+Setup is 622,258,189 bytes. Payload files total 1,879,659,055 bytes. The installed files total 1,879,718,157 bytes.
+Receipt SHA-256 `6CEEB89E2B9774AC8EEBCED8C15494034EA3DC2A8549A2814AEFFD2E65F76914`.
+Verified with evidence on Windows 10 22H2 x64 build 19045.6466, PowerShell 7.6.9, .NET SDK 10.0.404 and NSIS 3.13.
+The commands and rollback hashes are in the external Windows owner guide. Local evidence below is relative to the review receipt's directory.
+
+- Fresh Setup preserved the owner's preferences byte for byte. `installed.json` identifies the installed executable, receipt digest and size. The standard Start shortcut was checked against that path.
+- Core and Office migration used the actual retained 0.2.0 binaries from `ff2c490391384158a15bdd1a9694541c8728a1bb`.
+  Both newer manual installs preserved settings, history and the export, rendered both Office fixtures, then uninstalled under isolated identities.
+  See `installed-verification.txt` for Core and `retained-office-migration.log` for Office. Legacy Core uses newer Setup explicitly.
+- The signed, isolated 0.2.4 → 0.2.5 rehearsal rejected truncated and tampered downloads, then upgraded after both consent dialogs and relaunched.
+  The signed Setup was 622,260,062 bytes. Peak private commit for the interactive updater was 118,165,504 bytes. See `full-update.log`.
+- `release-tests.txt` records 21/21 native checks, including nine independently checked split pages, original hashes, archive containment and rollback ownership.
+  Receipt repair, conflicting same-version packages, unrelated files and uninstall passed in `artifacts/tests/Tabrilo-Receipt-Test-190001845357422aa745de9c414bb84c`.
+- `home-open`, `home-closed`, `desktop-home-open` and `desktop-home-closed` contain native input and wheel captures.
+  All 20 Explorer and Desktop drags preserved original hashes and the empty receiving folder. Returning to a valid sector produced one independently decoded JPEG.
+- `installed-glass.json` measured background stripe contrast dropping from 255 to zero within the acrylic circle.
+  The two underlying colors still differed by 67 inside the wheel. All four outside corners matched the undisturbed background.
+- `actions-b99956f4/actions.json` covers the six Actions, including external Explorer paste, Unicode paths, Windows Share dismissal, Float drag-out, Terminal cwd and Move collision/cancellation.
+  `final-clipboard.json` compared undo/redo masks in Paint and Save copy. All 7,000 pixels matched. `stale.log` verified two current masks after an older preview.
+- With no external engine setting, the installed app published both two-page Office fixtures as PDF, PNG and JPG.
+  `independent-office.json` records both page-two links and decoded images. Active cancellation and rejected input left zero workers or profiles in `office-lifecycle.json`.
+- `performance.json` compares the retained full 0.2.0 and installed 0.2.4 on identical DOCX input.
+  Home was usable in 1.632/0.957 s, idle private commit was 84.0/82.6 MB, and first/repeat PDF took 22.15/12.23 s and 11.68/11.74 s, respectively.
+  Zero idle renderer processes. Two 24-open runs under image load had medians of 35.2 and 60.5 ms, maxima of 109.2 and 152.4 ms (0.2.0 medians 46.9–52.8 ms).
+- Installed Split, Organize and Merge produced 1, 4 and 6 pages with verified text/order and rotation. The Jobs results identified both QR payloads on each page.
+  See `pdf-56cec9eb/report.json`. `archive-check.log` records extraction and rejection with the sentinel intact.
+  After verification, `profile-restored.json` confirmed the original profile bytes and 19 recent entries.
+- Local displays were both 96 DPI with nonnegative origins. Physical mixed-DPI, negative origins and a second local volume remain unverified.
+  CI exercises a real cross-volume transfer and system accessibility settings on disposable Windows runners.
+- `security.json` reports zero open code, dependency or secret scanning alerts. Archive alert #1 was fixed on main. CodeQL covers C#.
+
+## macOS installation and recovery
 
 The canonical app is `~/Applications/Tabrilo.app`, version 0.2.3, build 1796149906, source `4e59c19720bcf880efc07bd685aedf3999c6978f`.
 The arm64 ZIP and `review.json` are under `artifacts/package/macos/<source>/core`. The ZIP is 330,622,213 bytes and the app contains 820,749,995 regular-file bytes.
@@ -40,6 +77,6 @@ Physical macOS 15, mixed-scale displays and VoiceOver remain unverified. Externa
 
 ## Handoff
 
-1. Use the normal protected merge of [PR #9](https://github.com/KarabulutUmut/tabrilo/pull/9) as the Windows baseline. The [PR checks](https://github.com/KarabulutUmut/tabrilo/pull/9/checks) identify the final tested head.
-2. On native Windows, finish single-app wording, WPF material and Explorer drag, clipboard and update verification against the shared contracts.
-3. Before public distribution, complete component redistribution review, publisher signing and notarization, production trust and an actual hosted signed update.
+1. Complete Windows owner functional and visual acceptance on [PR #12](https://github.com/KarabulutUmut/tabrilo/pull/12). [Final-head checks](https://github.com/KarabulutUmut/tabrilo/pull/12/checks).
+2. Before distribution, approve Magick source/link delivery, Microsoft CRT entitlement, LibreOffice corresponding source delivery and the Windows App SDK inventory.
+3. Decide native signing for both platforms. Configure approved production public keys and feeds, prepare protected draft-release automation, then verify downloaded signed assets and installed updates before public promotion.

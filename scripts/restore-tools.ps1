@@ -7,7 +7,7 @@ Also downloads the portable NSIS compiler.
 Also downloads actionlint for repository validation.
 #>
 [CmdletBinding()]
-param([switch] $Installer, [switch] $Validation, [switch] $Help)
+param([switch] $Installer, [switch] $Validation, [switch] $Office, [switch] $Help)
 if ($Help) { Get-Help $PSCommandPath; exit 0 }
 . "$PSScriptRoot/common.ps1"
 
@@ -40,6 +40,18 @@ try {
     Expand-VerifiedAsset $pins.qpdf.url $pins.qpdf.sha256 (Join-Path $tools 'qpdf.zip') (Join-Path $tools 'qpdf')
     if ($Validation) {
         Expand-VerifiedAsset $pins.actionlint.url $pins.actionlint.sha256 (Join-Path $tools 'actionlint.zip') (Join-Path $tools 'actionlint')
+    }
+    if ($Office) {
+        $msi = Join-Path $tools "LibreOffice_$($pins.office.version).msi"
+        if (!(Test-Path -LiteralPath $msi)) {
+            $partial = "$msi-$([guid]::NewGuid().ToString('N')).download"
+            try {
+                Invoke-WebRequest $pins.office.url -OutFile $partial
+                if ((Get-FileHash $partial).Hash -ne $pins.office.sha256) { throw 'Office MSI digest mismatch.' }
+                [IO.File]::Move($partial, $msi, $false)
+            } finally { [IO.File]::Delete($partial) }
+        }
+        if ((Get-FileHash $msi).Hash -ne $pins.office.sha256) { throw 'Cached Office MSI digest mismatch.' }
     }
     if ($Installer) {
         $nsisZip = Join-Path $tools 'nsis-3.13.zip'

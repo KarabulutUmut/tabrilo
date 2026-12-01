@@ -12,7 +12,7 @@ internal static class Controls
 {
     public static Button Button(string text, Action action, bool primary = false)
     {
-        var button = new Button { Content = text, MinHeight = 36 };
+        var button = new Button { Content = text, MinHeight = 34 * Theme.TextScale };
         if (primary) button.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         button.Click += (_, _) => action();
         return button;

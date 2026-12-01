@@ -1,12 +1,18 @@
 {
   "version": 1,
   "windows-x64": {
-    "core": ["nuget", "runtime", "magick-native", "qpdf-runtime", "nsis"],
-    "office": ["nuget", "runtime", "magick-native", "qpdf-runtime", "nsis", "libreoffice"]
+    "core": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "nsis"],
+    "office": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "nsis", "libreoffice"]
   },
   "components": {
     "nuget": { "inventory": "licenses/components.json", "digests": "NuGet SHA-512 content hashes", "status": "recorded" },
     "runtime": { "origin": "Microsoft .NET and WindowsDesktop x64 runtime packs", "version": "10.0.15", "inventory": "licenses/components.json", "status": "recorded" },
+    "windows-app-sdk": {
+      "version": "2.7.0", "status": "recorded", "inventory": "licenses/components.json",
+      "terms": "Microsoft Windows App SDK license section 3",
+      "notices": ["licenses/microsoft.windowsappsdk.interactiveexperiences-license.txt", "licenses/microsoft.windowsappsdk.base-license.txt"],
+      "required": "Review the NuGet-deployed x64 runtime inventory and complete distribution terms before promotion."
+    },
     "magick-native": {
       "binary": "Magick.Native-Q8-x64.dll", "version": "Magick.NET 15.1.0",
       "inventory": "licenses/components.json", "notices": "licenses/magick.net-q8-x64-Notice.txt",
