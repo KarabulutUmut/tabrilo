@@ -18,6 +18,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Record the exact PR revision when it matches the integration tree
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet HEAD "$PR_HEAD"; then
+            git checkout --detach "$PR_HEAD"
+          fi
       - name: Check documentation and its failure cases
         shell: pwsh
         run: ./scripts/check-docs.ps1 -SelfTest
