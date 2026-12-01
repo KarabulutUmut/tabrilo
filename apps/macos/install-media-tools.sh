@@ -11,7 +11,7 @@ fetch() {
   hash=$3
   if [ ! -f "$file" ]; then
     partial=$(mktemp "$file.XXXXXX")
-    if ! curl -fLsS --retry 2 --max-time 300 -o "$partial" "$url"; then rm -f "$partial"; exit 1; fi
+    if ! sh "$root/apps/macos/fetch-dependency.sh" "$url" "$partial" 300; then rm -f "$partial"; exit 1; fi
     if ! echo "$hash  $partial" | shasum -a 256 -c -; then rm -f "$partial"; exit 1; fi
     mv -f "$partial" "$file"
   fi

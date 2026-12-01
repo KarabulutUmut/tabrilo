@@ -21,7 +21,7 @@ case "$component" in
     *) exit 2;;
 esac
 if [ ! -f "$archive" ]; then
-    curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 600 "$url" -o "$work/download"
+    sh "$root/apps/macos/fetch-dependency.sh" "$url" "$work/download" 600
     printf '%s  %s\n' "$hash" "$work/download" | shasum -a 256 -c -
     mv "$work/download" "$archive"
 fi

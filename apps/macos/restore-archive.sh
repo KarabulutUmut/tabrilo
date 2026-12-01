@@ -18,8 +18,7 @@ work=$(mktemp -d "$cache/build-archive.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 source="$cache/downloads/libarchive-$version.tar.xz"
 if [ ! -f "$source" ]; then
-    curl --fail --location --silent --show-error --max-time 180 --proto '=https' --proto-redir '=https' \
-      "$url" -o "$work/source"
+    sh "$root/apps/macos/fetch-dependency.sh" "$url" "$work/source" 180
     printf '%s  %s\n' "$digest" "$work/source" | shasum -a 256 -c -
     mv "$work/source" "$source"
 fi
