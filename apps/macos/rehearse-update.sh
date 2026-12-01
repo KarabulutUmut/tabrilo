@@ -44,6 +44,7 @@ printf 'Rehearsal %s, %s\nInstallation %s\nEvidence %s\n' "$edition" "$scenario"
 xcrun swiftc apps/macos/Tests/RehearsalKey.swift -o "$work/keygen"
 "$work/keygen" "$work/keys"
 xcrun swiftc apps/macos/Tests/UpdateConsent.swift -o "$work/consent"
+if [ "$scenario" != schedule ]; then "$work/consent" "$id" preflight desktop; fi
 sh apps/macos/restore-runtime.sh sparkle "$work/sparkle"
 sign="$work/sparkle/bin/sign_update"
 # Port zero reserves an unused loopback port atomically. Serve only this

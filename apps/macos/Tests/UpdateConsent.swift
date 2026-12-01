@@ -7,6 +7,14 @@ guard CommandLine.arguments.count == 4, AXIsProcessTrusted() else {
 }
 let id = CommandLine.arguments[1], newBuild = CommandLine.arguments[2], expect = CommandLine.arguments[3]
 guard id.hasPrefix("com.karabulutumut.tabrilo.rehearsal.") else { exit(2) }
+if expect == "desktop" {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+          session["CGSSessionScreenIsLocked"] as? Bool != true else {
+        print("Unlock the Mac desktop to exercise the native Sparkle consent windows.")
+        exit(2)
+    }
+    exit(0)
+}
 if expect == "cleanup" {
     let matching = NSRunningApplication.runningApplications(withBundleIdentifier: id)
     for app in matching { _ = app.terminate() }
