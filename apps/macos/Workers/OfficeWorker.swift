@@ -71,9 +71,9 @@ private func run() throws {
     process.standardError = FileHandle.nullDevice
     guard stopRequested == 0, getppid() == owner else { throw WorkerError.cancelled }
     let deadline = ProcessInfo.processInfo.systemUptime + 120
-    let worker = Bundle.main.bundleURL
+    let worker = Bundle.main.bundleURL.resolvingSymlinksInPath()
     let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.bundle")
-    guard try OfficeEngine.executable(in: renderer).path == engine.path else {
+    guard try OfficeEngine.executable(in: renderer).path == engine.resolvingSymlinksInPath().path else {
         throw OfficeEngineProblem("Unexpected engine executable.")
     }
     process.executableURL = try OfficeEngine.verifiedCommand(in: worker)

@@ -7,7 +7,7 @@ import PDFKit
 enum OfficeRenderer {
     static let extensions = Set(["docx", "pptx"])
     private static var worker: URL {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OfficeWorker.app")
+        Bundle.main.bundleURL.resolvingSymlinksInPath().appendingPathComponent("Contents/Helpers/OfficeWorker.app")
     }
     private static let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.bundle")
 
