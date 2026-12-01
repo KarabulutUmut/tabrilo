@@ -113,7 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { await MacDesktopCheck.run(app: self, home: home, wheel: wheel, fixture: desktopCheck[0], evidence: desktopCheck[1]) }
             } else if CommandLine.arguments.contains("--check-update"), info["TabriloChannel"] as? String == "rehearsal" {
                 updates?.check()
-            } else { updates?.checkOnStartup(ifEnabled: state.value.checkUpdatesOnStartup) }
+            } else if info["TabriloChannel"] as? String != "rehearsal" || !CommandLine.arguments.contains("--rehearsal-scheduler") {
+                updates?.checkOnStartup(ifEnabled: state.value.checkUpdatesOnStartup)
+            }
         } catch { say(error.localizedDescription) }
     }
 
@@ -180,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyPreferences() {
         let prefs = state.value
+        updates?.setAutomaticChecks(prefs.checkUpdatesOnStartup)
         NSApp.appearance = prefs.appearance == "Dark" ? NSAppearance(named: .darkAqua) :
                            prefs.appearance == "Light" ? NSAppearance(named: .aqua) : nil
         wheel?.bindings = prefs.modeKeys
@@ -223,7 +226,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let office = files.filter(isOffice)
         let media = files.filter { !isOffice($0) }
-        guard office.isEmpty || OfficeRenderer.available else { return [] }
         let targets = media.isEmpty ? spec.conversion : MacExports.targets(media, spec: spec)
         return targets.filter { id in
             if id == "convert.webp" { return state.value.showWebP && office.isEmpty }
@@ -266,9 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "select":
                 guard (1...200).contains(urls.count), urls.allSatisfy(\.isFileURL) else { throw FileProblem("Choose 1–200 local items.") }
                 home?.replace(urls)
-                if !urls.filter(isOffice).isEmpty && !OfficeRenderer.available {
-                    say("Office conversion needs a compatible LibreOffice engine. Choose it in Settings → Integration.")
-                }
             case "open":
                 let picker = NSOpenPanel()
                 picker.allowsMultipleSelection = true
@@ -441,12 +440,6 @@ if args.count == 2 && args[1] == "--rehearsal-permissions",
     do {
         try macSelfCheck(URL(fileURLWithPath: args[2]))
         print("Mac processing and shared contract checks passed.")
-    } catch { FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)); exit(1) }
-} else if args.count == 3 && args[1] == "--select-office-engine" {
-    do {
-        try OfficeRenderer.selectEngine(URL(fileURLWithPath: args[2], isDirectory: true))
-        guard UserDefaults.standard.synchronize() else { throw FileProblem("Could not save the selected engine.") }
-        print(OfficeRenderer.statusDescription)
     } catch { FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)); exit(1) }
 } else if args.count == 2 && args[1] == "--integration-status" {
     MainActor.assumeIsolated {

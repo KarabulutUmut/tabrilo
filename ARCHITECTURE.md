@@ -158,9 +158,12 @@ Core and Office have separate compatible targets. Isolated builds alone can read
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
 Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
-Mac promotion validates the Core receipt, signed bundle and prior executable, then replaces ~/Applications/Tabrilo.app on the same volume.
+Mac promotion validates the canonical receipt, nested signatures and prior executable, then exchanges ~/Applications/Tabrilo.app on the same volume.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
-The Core worker verifies the selected external engine before offline rendering. App updates preserve its location and independent signature.
+The sandboxed worker verifies the signed LibreOffice app in its own Helpers directory before each render. A legacy engine selection survives rollback.
+The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
+After consent it resolves GitHub’s redirect to that repository’s HTTPS asset storage. Sparkle verifies the signed feed and downloaded content.
+A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
 Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
 
 PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
@@ -221,7 +224,7 @@ Local scripts cover environment checks, builds, tests, packaging, documentation
 budgets, shared manifests and workflow validation. Real failures return nonzero.
 Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
-Mac CI checks the canonical package. Legacy Office remains a dispatchable offline fixture. Windows checks and installed rehearsals retain their own runners.
+Mac CI extracts the full package, exercises offline Office conversion and checks missing and invalid renderers. Legacy packages serve as migration fixtures. Windows checks and installed rehearsals retain their own runners.
 Do not let green shared-contract checks imply that unimplemented Mac features work.
 Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
 Report the actual launch/package paths, last passing commands, remaining blockers, and exact next run.

@@ -17,7 +17,8 @@
       "license": "MPL-2.0 and engine component terms shipped in LibreOffice.app/Contents/Resources/LICENSE and NOTICE",
       "sourceCommit": "861effc5289d539f15c4c18d1ba8579ffd78728b",
       "source": "packaging/licenses/LibreOffice-sources.json",
-      "purpose": "Local DOCX and PPTX layout"
+      "required": true,
+      "purpose": "Bundled offline DOCX and PPTX layout"
     },
     "archive": {
       "version": "3.8.11",

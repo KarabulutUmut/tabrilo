@@ -4,7 +4,7 @@
 
 Windows functionality is owner-accepted. Complete native macOS functionality from the merged baseline.
 Preserve the Tabrilo identity, acquired drag ownership and wheel geometry. The owner approved the native Mac glass interface.
-Install one owner-facing Mac app with optional offline Office rendering. Verify WPF wording, material and Explorer interaction separately on Windows.
+Install one owner-facing Mac app with bundled offline Word and PowerPoint rendering. Verify WPF wording, material and Explorer interaction separately on Windows.
 Use C#/.NET 10/WPF on Windows and Swift/AppKit on macOS. Do not substitute a web UI or cross-platform UI framework.
 Write original application code and assets from this specification and primary dependency/platform documentation.
 Do not fetch, clone, translate, rebrand, or copy a reference application's source, tests, assets, docs, or update identity.
@@ -69,7 +69,7 @@ Archive extraction must enforce on-disk containment and streamed resource limits
 PDF metadata removal must not leave previous incremental metadata revisions in the output.
 Keep passwords and signing keys out of source, logs, process arguments, app bundles, and public CI artifacts.
 Never bypass updater verification, even when production signing credentials are absent.
-Use ephemeral test keys only in an isolated test channel. Exercise identity-preserving updates, including the Mac external engine and legacy fixtures.
+Use ephemeral test keys only in an isolated test channel. Exercise identity-preserving updates, including the Mac external-to-bundled renderer migration and legacy fixtures.
 A deliberate edition switch has its own test. Production key generation and credential upload require owner approval.
 
 ## Git and release discipline

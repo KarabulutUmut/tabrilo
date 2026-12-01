@@ -24,7 +24,6 @@ final class MacSettings: NSObject {
     private weak var shortcutMessage: NSTextField?
     private weak var grantLabel: NSTextField?
     private weak var integrationLabel: NSTextField?
-    private var engineTask: Task<Void, Never>?
 
     init(state: MacState, bindings: MacShortcuts) { self.state = state; self.bindings = bindings }
 
@@ -134,9 +133,9 @@ final class MacSettings: NSObject {
         let title = login == .requiresApproval ? "Launch at login (awaiting approval)" : "Launch at login"
         section("Background", [checkbox("Keep Tabrilo running when Home closes", value.useTray, #selector(background(_:))),
                                checkbox(title, login == .enabled || login == .requiresApproval, #selector(loginItem(_:)))], in: stack)
-        section("Updates", [row([checkbox("Check once at launch", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
+        section("Updates", [row([checkbox("Check at launch and daily", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
                                 CommandButton("Check now") { [weak self] in self?.check?() }]),
-                            detail(hasUpdateFeed?() == true ? "Signed update feed configured" : "Update feed unconfigured")], in: stack)
+                            detail(hasUpdateFeed?() == true ? "Ask before downloading and installing an update" : "Update feed unconfigured")], in: stack)
     }
 
     private func shortcuts(in stack: NSStackView) {
@@ -186,28 +185,18 @@ final class MacSettings: NSObject {
             }
         }
         section("Finder gestures", [grants, explanation, allow], in: stack)
-        let edition = Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String ?? "core"
         let engineStatus = detail("Checking the offline engine…")
         Task { [weak engineStatus] in
             let status = await Task.detached(priority: .utility) { OfficeRenderer.statusDescription }.value
             engineStatus?.stringValue = status
         }
-        var controls: [NSView] = [engineStatus]
-        if edition == "core" {
-            let choose = CommandButton("Choose LibreOffice…") { [weak self] in self?.chooseOffice() }
-            let clear = CommandButton("Clear") { [weak self] in OfficeRenderer.configuredBundlePath = nil; self?.changed?() }
-            choose.isEnabled = engineTask == nil
-            clear.isEnabled = OfficeRenderer.configuredBundlePath != nil && engineTask == nil
-            let show = CommandButton("Show engine folder") { [weak self] in
-                do {
-                    try FileManager.default.createDirectory(at: OfficeRenderer.userEngineDirectory, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(OfficeRenderer.userEngineDirectory)
-                } catch { self?.notify?(error.localizedDescription) }
+        section("Word & PowerPoint conversion", [engineStatus], in: stack)
+        let notices = CommandButton("Component notices…") {
+            if let directory = Bundle.main.resourceURL?.appendingPathComponent("licenses") {
+                NSWorkspace.shared.open(directory)
             }
-            let path = OfficeRenderer.configuredBundlePath ?? OfficeRenderer.userEngineDirectory.path
-            controls += [row([choose, show, clear]), detail((path as NSString).abbreviatingWithTildeInPath)]
         }
-        section("Word & PowerPoint conversion", controls, in: stack)
+        section("Components", [detail("LibreOffice " + OfficeEngine.requiredVersion), notices], in: stack)
     }
 
     private func showFinderStatus() {
@@ -274,21 +263,4 @@ final class MacSettings: NSObject {
         changed?()
     }
 
-    private func chooseOffice() {
-        guard engineTask == nil else { return }
-        let picker = NSOpenPanel()
-        picker.allowedContentTypes = [.applicationBundle]
-        let folder = OfficeRenderer.userEngineDirectory
-        picker.directoryURL = FileManager.default.fileExists(atPath: folder.path) ? folder : URL(fileURLWithPath: "/Applications", isDirectory: true)
-        picker.message = "Choose The Document Foundation’s LibreOffice 26.8.3.1 for Apple Silicon from Applications or your engine folder."
-        picker.prompt = "Use engine"
-        guard picker.runModal() == .OK, let url = picker.url else { return }
-        engineTask = Task { [weak self] in
-            do { try await Task.detached { try OfficeRenderer.selectEngine(url) }.value }
-            catch { self?.notify?(error.localizedDescription) }
-            self?.engineTask = nil
-            self?.changed?()
-        }
-        changed?()
-    }
 }

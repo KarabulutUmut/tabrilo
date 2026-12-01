@@ -60,6 +60,7 @@ The selected file list supports multi-select, clear filenames/types, unsupported
 Recent results show outputs, operation labels, missing-file states, open/reveal actions, and clear/disable controls.
 Do not store unredacted previews in history. Keep the history limit at 50 references.
 Settings groups: Appearance, Shortcuts/Wheel, Files/Exports, Privacy/History, Startup/Tray, Updates/About.
+Integration shows “Word & PowerPoint conversion” with “Included, works offline”. Components identifies the renderer and links to notices.
 Only offer controls that actually affect behavior; an unimplemented preference is not a functioning feature.
 
 ## Editors

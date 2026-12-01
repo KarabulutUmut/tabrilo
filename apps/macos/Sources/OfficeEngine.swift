@@ -41,7 +41,7 @@ enum OfficeEngine {
               SecRequirementCreateWithString(predicate as CFString, flags, &requirement) == errSecSuccess,
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode),
                                          requirement) == errSecSuccess else {
-            throw OfficeEngineProblem("LibreOffice did not pass The Document Foundation signature check. Select an authentic copy.")
+            throw OfficeEngineProblem("LibreOffice did not pass The Document Foundation signature check. Reinstall Tabrilo from a verified package.")
         }
         return binary
     }

@@ -119,10 +119,9 @@ sh apps/macos/install-review.sh "$PWD/artifacts/package/macos/$(git rev-parse HE
 open "$HOME/Applications/Tabrilo.app"
 ```
 
-Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. To roll back, promote the retained earlier Core package.
-Word & PowerPoint conversion uses a separately installed, signed Apple Silicon LibreOffice 26.8.3.1.
-Select it under Settings → Integration, from /Applications or the worker folder shown there.
-Developers can run `sh apps/macos/install-engine.sh <inspected-office-package-directory>` to install the offline component.
+Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. To roll back, promote the retained predecessor.
+The app includes the signed LibreOffice renderer. DOCX and PPTX export to PDF, PNG and JPG offline on first use.
+Settings → Integration shows renderer health and component notices. Only a conversion starts the sandboxed renderer.
 
 Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
 For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.

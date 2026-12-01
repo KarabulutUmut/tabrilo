@@ -5,11 +5,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      office:
-        description: Verify the offline Office package on a fresh Mac
-        default: false
-        type: boolean
   schedule:
     - cron: '42 6 * * 1'
 permissions:
@@ -18,7 +13,7 @@ jobs:
   compile:
     if: github.event_name != 'schedule'
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,20 +29,14 @@ jobs:
         run: sh apps/macos/test-file-operations.sh
       - name: Verify profile migration and path boundaries
         run: python3 -B tests/macos/test_review.py
-      - name: Package and run installed core processing checks
-        run: sh apps/macos/package.sh core
+      - name: Test release asset policy
+        run: |
+          xcrun swiftc apps/macos/Sources/UpdateDelivery.swift tests/macos/UpdatePolicy.swift -o "$RUNNER_TEMP/update-policy"
+          "$RUNNER_TEMP/update-policy"
+      - name: Package Tabrilo and verify bundled offline DOCX and PPTX exports
+        run: sh apps/macos/package.sh
       - name: Inspect the package receipt
         run: cat artifacts/package/macos/*/core/review.json
-  office:
-    if: github.event_name == 'workflow_dispatch' && inputs.office
-    runs-on: macos-15
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Package and verify isolated offline Office
-        run: sh apps/macos/package.sh office
   dependencies:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15

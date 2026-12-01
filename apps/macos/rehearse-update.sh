@@ -1,16 +1,18 @@
 #!/bin/sh
-# Re-sign two copies of a review build as disposable old/new test identities.
+# Isolate the installed-update channel. Migration uses the receipt-verified 0.2.2 payload.
 # The Ed25519 seed never enters the bundle, feed directory, arguments or logs.
 set -eu
 umask 077
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 source_app=${1:?Pass the absolute path to a review Tabrilo.app}
-scenario=${2:-accept}
-case "$scenario" in accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
+scenario=${2:-migration}
+predecessor=${3:-"$root/artifacts/package/macos/3fcf7a2bb347b63e1a9469f043bed1e053fd8e10/core"}
+case "$scenario" in migration|schedule|accept|tampered|truncated|cancel|wrong-edition|wrong-arch|wrong-os|stale) ;; *) exit 2;; esac
 review_version=$(plutil -extract CFBundleShortVersionString raw -o - "$source_app/Contents/Info.plist")
 edition=$(plutil -extract TabriloEdition raw -o - "$source_app/Contents/Info.plist")
-case "$edition" in core|office) ;; *) exit 2;; esac
+[ "$edition" = core ]
+[ "$(plutil -extract TabriloRenderer raw -o - "$source_app/Contents/Info.plist")" = bundled ]
 codesign --verify --deep --strict "$source_app"
 run=$(uuidgen | tr '[:upper:]' '[:lower:]')
 id="com.karabulutumut.tabrilo.rehearsal.$edition.$run"
@@ -24,7 +26,7 @@ server=
 cleanup() {
     if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
     if [ -x "$work/consent" ]; then "$work/consent" "$id" quit cleanup >/dev/null 2>&1 || true; fi
-    if [ "$owned_engine" = "$HOME/Library/Application Scripts/$id.office-worker" ]; then rm -rf "$owned_engine"; fi
+    if [ -n "$owned_engine" ] && [ "$owned_engine" = "$HOME/Library/Application Scripts/$id.office-worker" ]; then rm -rf "$owned_engine"; fi
     if [ "$owned_state" = "$HOME/Library/Application Support/$id" ]; then
         defaults delete "$id" >/dev/null 2>&1 || true
         rm -rf "$owned_state"
@@ -85,12 +87,29 @@ set_identity() {
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"
 }
-ditto "$source_app" "$destination/Tabrilo.app"
-set_identity "$destination/Tabrilo.app" "$old" 0.2.0
+old_version=0.2.2
+if [ "$scenario" = migration ]; then
+    old=$(plutil -extract build raw -o - "$predecessor/review.json")
+    new=$(plutil -extract CFBundleVersion raw -o - "$source_app/Contents/Info.plist")
+    [ "$new" -gt "$old" ]
+    [ "$(plutil -extract version raw -o - "$predecessor/review.json")" = "$old_version" ]
+    mkdir "$work/old"
+    python3 -IB - "$root/apps/macos" "$predecessor" "$work/old" <<'PYOLD'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+from promote_review import extract
+extract(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+PYOLD
+    [ ! -e "$work/old/Tabrilo.app/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app" ]
+    shasum -a 256 "$work/old/Tabrilo.app/Contents/MacOS/Tabrilo" "$source_app/Contents/MacOS/Tabrilo" > "$evidence/source-executables.txt"
+    ditto "$work/old/Tabrilo.app" "$destination/Tabrilo.app"
+else
+    ditto "$source_app" "$destination/Tabrilo.app"
+fi
+set_identity "$destination/Tabrilo.app" "$old" "$old_version"
 ditto "$source_app" "$work/new/Tabrilo.app"
 set_identity "$work/new/Tabrilo.app" "$new" "$review_version"
-[ "$(plutil -extract CFBundleShortVersionString raw -o - "$destination/Tabrilo.app/Contents/Info.plist")" = 0.2.0 ]
-[ "$(plutil -extract CFBundleShortVersionString raw -o - "$work/new/Tabrilo.app/Contents/Info.plist")" = "$review_version" ]
 testbin="$destination/Tabrilo.app/Contents/MacOS/Tabrilo"
 permission_receipt() {
     open -g -n --stdout "$1" "$destination/Tabrilo.app" --args --rehearsal-permissions
@@ -102,20 +121,26 @@ permission_receipt() {
     return 1
 }
 permission_receipt "$evidence/permissions-before.txt"
-if [ -n "${TABRILO_REHEARSAL_ENGINE:-}" ]; then
+if [ "$scenario" = migration ]; then
     [ "$edition" = core ]
     engine_dir="$HOME/Library/Application Scripts/$id.office-worker"
     mkdir -m 700 "$engine_dir"
     owned_engine=$engine_dir
-    ditto "$TABRILO_REHEARSAL_ENGINE" "$engine_dir/LibreOffice.app"
+    legacy=$(defaults read com.karabulutumut.tabrilo.core OfficeRendererBundle)
+    ditto "$legacy" "$engine_dir/LibreOffice.app"
     "$testbin" --select-office-engine "$engine_dir/LibreOffice.app"
 fi
 old_hash=$(shasum -a 256 "$testbin" | cut -d' ' -f1)
 new_hash=$(shasum -a 256 "$work/new/Tabrilo.app/Contents/MacOS/Tabrilo" | cut -d' ' -f1)
 [ "$old_hash" != "$new_hash" ]
-env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/before" > "$evidence/office-before.txt"
+if [ "$scenario" = migration ]; then
+    env -u TABRILO_CHECK_OFFICE_ENGINE PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/before" > "$evidence/office-before.txt"
+    test -s "$evidence/before/fixture.pdf"
+    mv "$engine_dir/LibreOffice.app" "$engine_dir/offline.app"
+fi
 printf '%s\n' 'Synthetic preserved export.' > "$destination/export.txt"
-jq -n --arg path "$destination/export.txt" '{version:2,appearance:"Dark",useTray:true,keepHistory:true,checkUpdatesOnStartup:false,recent:[{operation:"convert.pdf",path:$path,created:"2026-01-01T00:00:00Z"}]}' > "$state/preferences.json"
+jq -n --arg path "$destination/export.txt" '{version:3,shortcuts:{wheel:"Primary+Shift+J"},modeKeys:["Alt","Ctrl","Shift"],appearance:"Dark",useTray:true,keepHistory:true,checkUpdatesOnStartup:false,recent:[{operation:"convert.pdf",path:$path,created:"2026-01-01T00:00:00Z"}]}' > "$state/preferences.json"
+prefs=$(shasum -a 256 "$state/preferences.json")
 expected=$(shasum -a 256 "$destination/export.txt")
 archive="Tabrilo-$channel-$new.zip"
 ditto -c -k --sequesterRsrc --keepParent "$work/new/Tabrilo.app" "$work/feed/$archive"
@@ -129,7 +154,7 @@ case "$scenario" in
     wrong-edition) if [ "$edition" = core ]; then item_channel=rehearsal-office-arm64; else item_channel=rehearsal-core-arm64; fi;;
     wrong-arch) item_channel="rehearsal-$edition-x86_64";;
     wrong-os) minimum_os=99.0;;
-    stale) item_version="$old";;
+    stale|schedule) item_version="$old";;
 esac
 cat > "$work/feed/feed.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -142,9 +167,36 @@ XML
 "$sign" --ed-key-file "$work/keys/test-seed" "$work/feed/feed.xml"
 "$sign" --verify --ed-key-file "$work/keys/test-seed" "$work/feed/feed.xml"
 cp "$work/feed/feed.xml" "$evidence/"
+if [ "$scenario" = schedule ]; then
+    # Backdate only this ephemeral domain so the real daily Sparkle timer expires in seconds.
+    requests() { awk '/"GET \/feed.xml HTTP/{n++} END{print n+0}' "$work/server.log"; }
+    wait_request() {
+        for attempt in $(seq 1 25); do [ "$(requests)" -gt "$1" ] && return; sleep 1; done
+        echo "Expected a scheduled feed request" >&2; return 1
+    }
+    open -n "$destination/Tabrilo.app"
+    sleep 5
+    [ "$(requests)" = 0 ]
+    "$work/consent" "$id" quit cleanup
+    jq '.checkUpdatesOnStartup=true' "$state/preferences.json" > "$work/opted-in.json"
+    cp "$work/opted-in.json" "$state/preferences.json"
+    open -n "$destination/Tabrilo.app"
+    wait_request 0
+    "$work/consent" "$id" quit cleanup
+    before=$(requests)
+    defaults write "$id" SULastCheckTime -date "$(date -u -v-1d -v+9S '+%Y-%m-%dT%H:%M:%SZ')"
+    open -n "$destination/Tabrilo.app" --args --rehearsal-scheduler
+    sleep 2
+    [ "$(requests)" = "$before" ]
+    wait_request "$before"
+    ! grep -q '"GET .*\.zip HTTP' "$work/server.log" || exit 1
+    cp "$work/server.log" "$evidence/schedule.log"
+    echo "Verified opt-out, startup request and Sparkle scheduled request without downloading an archive."
+    exit 0
+fi
 open -n "$destination/Tabrilo.app" --args --check-update
 expected_ui=reject
-case "$scenario" in accept|cancel) expected_ui=$scenario;; stale|wrong-edition|wrong-arch) expected_ui=current;; wrong-os) expected_ui=os;; esac
+case "$scenario" in migration) expected_ui=accept;; accept|cancel) expected_ui=$scenario;; stale|wrong-edition|wrong-arch) expected_ui=current;; wrong-os) expected_ui=os;; esac
 if ! "$work/consent" "$id" "$new" "$expected_ui" > "$evidence/consent.txt"; then
     cat "$evidence/consent.txt"; exit 1
 fi
@@ -153,13 +205,14 @@ actual=$(plutil -extract CFBundleVersion raw -o - "$destination/Tabrilo.app/Cont
 if [ "$scenario" = cancel ]; then
     [ "$actual" = "$old" ]
     [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
+    [ "$old_hash" = "$(shasum -a 256 "$testbin" | cut -d' ' -f1)" ]
     printf '%s\n' "Cancelled transfer left build $old installed." > "$evidence/interruption.txt"
     "$work/consent" "$id" quit cleanup
     open -n "$destination/Tabrilo.app" --args --check-update
     "$work/consent" "$id" "$new" accept > "$evidence/retry-consent.txt"
     actual=$(plutil -extract CFBundleVersion raw -o - "$destination/Tabrilo.app/Contents/Info.plist")
 fi
-case "$scenario" in accept|cancel) [ "$actual" = "$new" ];; *) [ "$actual" = "$old" ];; esac
+case "$scenario" in migration|accept|cancel) [ "$actual" = "$new" ];; *) [ "$actual" = "$old" ];; esac
 [ "$(cat "$destination/Tabrilo.app/Contents/Resources/rehearsal-build")" = "$actual" ]
 [ "$expected" = "$(shasum -a 256 "$destination/export.txt")" ]
 jq -e --arg path "$destination/export.txt" '.appearance=="Dark" and any(.recent[]; .path==$path)' "$state/preferences.json" >/dev/null
@@ -174,7 +227,11 @@ permission_receipt "$evidence/permissions-after.txt"
 if [ -n "$owned_engine" ]; then
     [ "$(defaults read "$id" OfficeRendererBundle)" = "$engine_dir/LibreOffice.app" ]
 fi
-env PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
+[ "$prefs" = "$(shasum -a 256 "$state/preferences.json")" ]
+if [ "$actual" = "$new" ]; then
+    env -u TABRILO_CHECK_OFFICE_ENGINE PATH=/usr/bin:/bin "$testbin" --office-check "$root/tests/fixtures" "$evidence/after" > "$evidence/office-after.txt"
+    test -s "$evidence/after/fixture.pdf"
+fi
 codesign --verify --deep --strict "$destination/Tabrilo.app"
 jq -n --arg id "$id" --arg edition "$edition" --arg scenario "$scenario" --arg build "$actual" --arg install "$destination" \
   --arg oldSha256 "$old_hash" --arg installedSha256 "$actual_hash" --argjson servedBytes "$(stat -f%z "$work/feed/$archive")" \

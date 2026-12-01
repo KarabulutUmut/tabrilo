@@ -9,7 +9,7 @@ An independent, local desktop toolkit for images, PDFs, and safe archive extract
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
 Owner-accepted Windows 0.2.0 is the functional baseline. The Mac milestone includes Finder and installed package acceptance.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
-macOS presents one Tabrilo app. Optional Word and PowerPoint conversion works offline with an independently installed compatible engine.
+macOS presents one Tabrilo app. It includes offline Word and PowerPoint conversion on first use.
 All declared file operations must work offline after normal installation; no accounts or developer runtimes for end users.
 Only opted-in update checks/downloads and explicitly confirmed external links may use the network.
 
@@ -124,7 +124,7 @@ Move rejects self and descendant destinations. Report each completed, skipped or
 An interrupted native transfer identifies both locations for inspection before retry.
 Cancel interrupts an active file transfer. For folders, Stop prevents queued transfers and the Windows transfer dialog cancels the active folder.
 Shift offers JPG/PNG and PDF for still images, and PNG/JPG for PDF pages. Omit same-format targets.
-DOCX/PPTX offer PDF and page images with a configured local layout engine. Editable PDF reconstruction remains outstanding.
+DOCX/PPTX offer PDF and page images through the included Mac renderer or the configured Windows renderer. Editable PDF reconstruction remains outstanding.
 PDF and Office page exports preserve document colors regardless of desktop theme or high contrast.
 Several images form one PDF in deterministic path order. Several PDF exports use separate source-adjacent folders.
 Compress, extract, QR and default conversion run directly. Display compact cancellable progress and completion.
@@ -156,7 +156,7 @@ All advertised operations must produce real independently readable files; no pla
 Input hashes, export validity, redaction properties, archive containment, QR behavior, and PDF preservation require evidence.
 The wheel must work with real Explorer/Finder drags on the claimed platform, not solely inside the app window.
 Installer/uninstaller behavior, offline processing, missing-dependency handling, and signed updates require end-to-end tests.
-Automatic updates must preserve edition, settings, history and exports. Core stays core and Office stays Office.
+Automatic updates must preserve edition, settings, history and exports. Mac updates carry the renderer under the existing application and worker identities.
 Windows retains its existing installer transition until a separate native adoption pass. Rejected, interrupted and incompatible updates retain the prior installation.
 Publish only the OS/architecture/format combinations actually validated. Mac source or CI compilation alone is not Mac desktop validation.
 Do not reduce scope silently. Any incomplete requirement remains an explicit blocker in STATUS.md and the final report.

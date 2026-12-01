@@ -5,57 +5,17 @@ import Foundation
 import PDFKit
 
 enum OfficeRenderer {
-    static var configuredBundlePath: String? {
-        get { UserDefaults.standard.string(forKey: "OfficeRendererBundle") }
-        set { UserDefaults.standard.set(newValue, forKey: "OfficeRendererBundle") }
-    }
     static let extensions = Set(["docx", "pptx"])
     private static var worker: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OfficeWorker.app")
     }
-    static let requiredVersion = OfficeEngine.requiredVersion
-    private static var isOfficeEdition: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "TabriloEdition") as? String == "office"
-    }
-    static var userEngineDirectory: URL {
-        let id = (Bundle.main.bundleIdentifier ?? "com.karabulutumut.tabrilo.core") + ".office-worker"
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Scripts", isDirectory: true)
-            .appendingPathComponent(id, isDirectory: true)
-    }
+    private static let renderer = worker.appendingPathComponent("Contents/Helpers/LibreOffice.app")
 
-    private static func selectedRenderer() throws -> URL {
-        if isOfficeEdition { return worker.appendingPathComponent("Contents/Helpers/LibreOffice.app") }
-        guard let path = configuredBundlePath, path.hasPrefix("/") else {
-            throw FileProblem("No renderer selected. Choose LibreOffice " + requiredVersion + " for Apple Silicon in Settings.")
-        }
-        return try selectedLocation(URL(fileURLWithPath: path, isDirectory: true))
-    }
-
-    private static func selectedLocation(_ url: URL) throws -> URL {
-        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else {
-            throw FileProblem("The selected LibreOffice app is missing or moved. Choose it again in Settings.")
-        }
-        let selected = url.standardizedFileURL.resolvingSymlinksInPath()
-        let root = userEngineDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        guard selected.path.hasPrefix("/Applications/") || selected.path.hasPrefix(root.path + "/") else {
-            throw FileProblem("Choose LibreOffice from Applications or the renderer folder in Settings.")
-        }
-        return selected
-    }
-
-    static var available: Bool { (try? OfficeEngine.executable(in: selectedRenderer())) != nil }
     static var statusDescription: String {
         do {
-            _ = try OfficeEngine.verifiedExecutable(in: selectedRenderer())
-            return "Enabled · Works offline with LibreOffice " + requiredVersion
-        } catch { return "Setup or repair needed · " + error.localizedDescription }
-    }
-
-    static func selectEngine(_ url: URL) throws {
-        let selected = try selectedLocation(url)
-        _ = try OfficeEngine.verifiedExecutable(in: selected)
-        configuredBundlePath = selected.path
+            _ = try OfficeEngine.verifiedExecutable(in: renderer)
+            return "Included, works offline"
+        } catch { return "Repair Tabrilo. " + error.localizedDescription }
     }
 
     static func run(_ command: String, source: URL, destination: URL?) throws -> [URL] {
@@ -64,7 +24,7 @@ enum OfficeRenderer {
             throw FileProblem("Select a DOCX or PPTX and a supported export format.")
         }
         try Task.checkCancellation()
-        let engine = try OfficeEngine.executable(in: selectedRenderer())
+        let engine = try OfficeEngine.executable(in: renderer)
         let parent = destination ?? source.deletingLastPathComponent()
         return try MediaWork.staged(under: parent) { stage in
             try render(command, source: source, engine: engine, stage: stage, parent: parent)
@@ -119,11 +79,11 @@ enum OfficeRenderer {
         if process.terminationStatus == 78 {
             // The worker checks the selected app again immediately before launching it.
             _ = try OfficeEngine.verifiedExecutable(in: engine.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
-            throw FileProblem("The isolated worker could not verify the selected LibreOffice app. Choose it again in Settings.")
+            throw FileProblem("The isolated worker could not verify the included renderer. Reinstall Tabrilo from a verified package.")
         }
         try output.synchronize()
         guard process.terminationStatus == 0 else {
-            throw FileProblem("The offline engine could not render this document. Check the renderer in Settings and try another document.")
+            throw FileProblem("The offline engine could not render this document. Check Word & PowerPoint conversion in Settings → Integration.")
         }
         try validateRenderedPDF(pdf)
         let stem = source.deletingPathExtension().lastPathComponent
@@ -376,26 +336,7 @@ extension OfficeRenderer {
             guard try Data(contentsOf: path) == original else { throw FileProblem("Changed policy fixture " + name) }
         }
         print("Verified strict hyperlink type, remote image/template, file/custom links and embedded control policy.")
-        // Per-process override for the selected-engine acceptance run. Never write the owner's defaults.
-        if let path = ProcessInfo.processInfo.environment["TABRILO_CHECK_OFFICE_ENGINE"] {
-            guard !isOfficeEdition else { throw FileProblem("Selected-engine check requires the Core edition.") }
-            let selected = try selectedLocation(URL(fileURLWithPath: path, isDirectory: true))
-            _ = try OfficeEngine.verifiedExecutable(in: selected)
-            var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-            domain["OfficeRendererBundle"] = selected.path
-            UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
-        }
-        guard available else {
-            guard !isOfficeEdition && configuredBundlePath == nil else { throw FileProblem(statusDescription) }
-            do {
-                _ = try run("convert.pdf", source: fixtures.appendingPathComponent("layout.docx"), destination: destination)
-            } catch let error as FileProblem where error.message.hasPrefix("No renderer selected") {
-                print("Core correctly reported an unconfigured Office engine.")
-                return
-            }
-            throw FileProblem("Core failed to report the missing renderer.")
-        }
-        print(statusDescription)
+        _ = try OfficeEngine.verifiedExecutable(in: renderer)
         for ext in ["docx", "pptx"] {
             let path = fixtures.appendingPathComponent("hyperlink." + ext)
             let input = try Data(contentsOf: path)

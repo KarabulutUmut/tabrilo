@@ -52,8 +52,7 @@
     },
     "updateChannels": [
       "windows-x64/stable/core", "windows-x64/stable/office",
-      "macos-arm64/stable/core", "macos-arm64/stable/office",
-      "macos-x64/stable/core", "macos-x64/stable/office"
+      "macos-arm64/stable/core"
     ],
     "outputCollision": "numeric-suffix"
   }

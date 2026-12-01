@@ -47,6 +47,9 @@ def receipt(package):
             and edition in ("core", "office") and package == PACKAGES / revision / edition,
             "Expected the original project package directory and revision")
     filename = f"Tabrilo-{version}-{edition}-macos-arm64.zip"
+    if tuple(map(int, version.split("."))) >= (0, 2, 3):
+        require(raw.get("renderer") == "bundled" and edition == "core", "Missing canonical bundled renderer receipt")
+        filename = f"Tabrilo-{version}-macos-arm64.zip"
     require(raw["archive"] == filename and raw["architecture"] == "arm64" and raw["platform"] == "macos"
             and raw["channel"] == "review" and raw["minimumOS"] == "15.0", "Incompatible review receipt")
     return raw
@@ -65,6 +68,14 @@ def check_bundle(app, raw):
                     CFBundleShortVersionString=raw["version"], CFBundleVersion=raw["build"],
                     TabriloSourceRevision=raw["source"], TabriloArchitecture="arm64", TabriloChannel="review",
                     LSMinimumSystemVersion="15.0")
+    if raw.get("renderer") == "bundled":
+        expected["TabriloRenderer"] = "bundled"
+        renderer = owned(app / "Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.app")
+        pin = json.loads((ROOT / "shared/macos-dependencies.json").read_bytes())["assets"]["office"]
+        require(bundle_info(renderer).get("CFBundleVersion") == pin["version"], "Incorrect bundled renderer version")
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R",
+                        '=anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7"',
+                        renderer], check=True)
     require(all(p.get(k) == v for k, v in expected.items()), "Review bundle identity or version mismatch")
     require(bundle_info(app / "Contents/Helpers/OfficeWorker.app")["CFBundleIdentifier"] == identity + ".office-worker",
             "Incorrect worker identity")

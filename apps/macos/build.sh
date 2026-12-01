@@ -5,10 +5,10 @@ export MACOSX_DEPLOYMENT_TARGET=15.0
 [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || { echo "Build on a native Apple Silicon Mac." >&2; exit 1; }
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
-edition=${1:-core}
-case "$edition" in core|office) ;; *) echo "Choose core or office." >&2; exit 2;; esac
+# "core" is the installed compatibility identity.
+edition=core
+[ "${1:-core}" = core ] || { echo "Build the canonical Tabrilo app with no edition argument." >&2; exit 2; }
 default="$root/artifacts/development.noindex/core"
-[ "$edition" = core ] || default="$root/artifacts/development.noindex/office"
 dest=${2:-$default}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd -P)
@@ -58,10 +58,8 @@ plutil -insert CFBundlePackageType -string APPL "$w"
 plutil -insert CFBundleVersion -string "$build" "$w"
 plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
 xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Sources/OfficeEngine.swift apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
-if [ "$edition" = office ]; then
-    sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
-    cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
-fi
+sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
+cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
 codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
 archive="$root/.tools/macos/libarchive"
 xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" apps/macos/Workers/ArchiveReader.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/TabriloArchiveReader"
