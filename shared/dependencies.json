@@ -41,6 +41,13 @@
   },
   "nuget": [
     {
+      "id": "Microsoft.WindowsAppSDK.InteractiveExperiences",
+      "version": "2.7.0",
+      "license": "Microsoft Windows App SDK license, section 3",
+      "purpose": "Self-contained desktop acrylic composition for the WPF wheel",
+      "source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.0"
+    },
+    {
       "id": "BouncyCastle.Cryptography",
       "version": "2.7.0",
       "license": "MIT",

@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="../Tabrilo.Processing/Tabrilo.Processing.csproj" />
     <PackageReference Include="NetSparkleUpdater.SparkleUpdater" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
     <PackageReference Include="BouncyCastle.Cryptography" />
     <EmbeddedResource Include="../../../shared/design/wheel-icons.json" LogicalName="Tabrilo.WheelIcons.json" />
     <EmbeddedResource Include="../../../shared/design/tokens.json" LogicalName="Tabrilo.Tokens.json" />

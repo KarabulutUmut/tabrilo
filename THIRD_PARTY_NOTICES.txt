@@ -28,6 +28,9 @@ provide managed bindings to Windows graphics APIs. SharpGen.Runtime and
 SharpGen.Runtime.COM 2.4.2-beta are the locked dependencies of those bindings.
 The three upstream MIT license texts accompany the Windows package.
 
+The self-contained Windows App SDK Interactive Experiences 2.7.0 and Base 2.7.0
+are distributed under Microsoft's Windows App SDK license. The installer includes their license texts.
+
 Windows packages include LibreOffice 26.8.3 by The Document Foundation.
 See tools/office/license.txt, LICENSE.html, NOTICE and CREDITS.fodt for the
 MPL-2.0 and bundled component terms. Review source availability and redistribution

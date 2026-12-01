@@ -20,6 +20,25 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.2"
         }
       },
+      "Microsoft.Windows.SDK.BuildTools": {
+        "type": "Transitive",
+        "resolved": "10.0.26100.4654",
+        "contentHash": "2mgcOlj/t2RfSyyw+pVESfO+Tk1RkfQzto9Vrq42M1lUQIfQEwbi8QLha9GXWIOj+TFzeHIEJckIoF25mgiM8A=="
+      },
+      "Microsoft.Windows.SDK.BuildTools.MSIX": {
+        "type": "Transitive",
+        "resolved": "1.7.251221100",
+        "contentHash": "f4aIZJ0NUth2403oxrpR+9rxVzZVI6dabqB21u8ncnk8eJAKCs9m77E4iYAnvP1YwrRe4axz3f8+yUcttNSfEA=="
+      },
+      "Microsoft.WindowsAppSDK.Base": {
+        "type": "Transitive",
+        "resolved": "2.7.0",
+        "contentHash": "pz1xzq2mady89xuPbpsLrgVuB0v+bLZp8T4MJQu8d3HSimrrPPghEJmE6rqxvhAlk62iVjPhMZ9rVnhomCPmHQ==",
+        "dependencies": {
+          "Microsoft.Windows.SDK.BuildTools": "10.0.26100.4654",
+          "Microsoft.Windows.SDK.BuildTools.MSIX": "1.7.251221100"
+        }
+      },
       "NetSparkleUpdater.Chaos.NaCl": {
         "type": "Transitive",
         "resolved": "0.9.4",
@@ -71,8 +90,9 @@
         "type": "Project",
         "dependencies": {
           "BouncyCastle.Cryptography": "[2.7.0, 2.7.0]",
+          "Microsoft.WindowsAppSDK.InteractiveExperiences": "[2.7.0, 2.7.0]",
           "NetSparkleUpdater.SparkleUpdater": "[3.1.0, 3.1.0]",
-          "Tabrilo.Processing": "[0.2.0, )"
+          "Tabrilo.Processing": "[0.2.4, )"
         }
       },
       "tabrilo.core": {
@@ -86,7 +106,7 @@
           "SharpCompress": "[0.50.9, 0.50.9]",
           "System.IO.Hashing": "[11.0.0, 11.0.0]",
           "System.Security.Cryptography.Pkcs": "[11.0.0, 11.0.0]",
-          "Tabrilo.Core": "[0.2.0, )",
+          "Tabrilo.Core": "[0.2.4, )",
           "Vortice.Direct3D11": "[3.8.3, 3.8.3]",
           "ZXing.Net": "[0.16.11, 0.16.11]"
         }
@@ -94,8 +114,8 @@
       "tabrilo.tests": {
         "type": "Project",
         "dependencies": {
-          "Tabrilo": "[0.2.0, )",
-          "Tabrilo.Processing": "[0.2.0, )"
+          "Tabrilo": "[0.2.4, )",
+          "Tabrilo.Processing": "[0.2.4, )"
         }
       },
       "BouncyCastle.Cryptography": {
@@ -111,6 +131,15 @@
         "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
         "dependencies": {
           "Magick.NET.Core": "15.1.0"
+        }
+      },
+      "Microsoft.WindowsAppSDK.InteractiveExperiences": {
+        "type": "CentralTransitive",
+        "requested": "[2.7.0, 2.7.0]",
+        "resolved": "2.7.0",
+        "contentHash": "J3RehOxm689NHJlmjAhCFmGZF6REyxU/gxFkKBJEeGxTLZ4uhTW3AG5oRH4QcA/zM5UUp8Al0wiqFYaBnqvvLw==",
+        "dependencies": {
+          "Microsoft.WindowsAppSDK.Base": "2.7.0"
         }
       },
       "NetSparkleUpdater.SparkleUpdater": {
@@ -167,6 +196,26 @@
         "requested": "[0.16.11, 0.16.11]",
         "resolved": "0.16.11",
         "contentHash": "OZfAVu88hl87BffQ+rlWCj/vLvAhhCK4QnFaoveeF/MY8SjHNSYBQ3qyUEWlPKNgBQGh1syXhCDg10vUnCsqkg=="
+      }
+    },
+    "net10.0-windows10.0.19041/win-x64": {
+      "Magick.NET-Q8-x64": {
+        "type": "CentralTransitive",
+        "requested": "[15.1.0, 15.1.0]",
+        "resolved": "15.1.0",
+        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "dependencies": {
+          "Magick.NET.Core": "15.1.0"
+        }
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "CentralTransitive",
+        "requested": "[11.0.0, 11.0.0]",
+        "resolved": "11.0.0",
+        "contentHash": "G8mTjSWrwaPJ2bJRbKuI4ZqdKUYcANK0KtNH3s8/va3nXiF/Pk/yhv2R17rv5PBKJO5+ZXDyhTnZXh0W9v0J8w==",
+        "dependencies": {
+          "System.Formats.Asn1": "11.0.0"
+        }
       }
     }
   }

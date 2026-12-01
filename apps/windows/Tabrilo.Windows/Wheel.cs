@@ -19,7 +19,7 @@ internal sealed class Wheel : Window
     private static double Inner => WheelCatalog.Shared.InnerRadius;
     private static double Outer => WheelCatalog.Shared.OuterRadius;
     private int sectors = 6;
-    private HwndSource? backdrop;
+    private WheelBackdrop? backdrop;
     private readonly System.Windows.Shapes.Ellipse disk;
     private readonly TextBlock fileCount;
     private static Brush Resource(string name) => (Brush)Application.Current.FindResource(name);
@@ -126,26 +126,29 @@ internal sealed class Wheel : Window
         }
         else
         {
-            Loaded += (_, _) => { ApplyBackdrop(); slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus(); };
+            Loaded += (_, _) => { ScheduleBackdrop(); slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus(); };
             canvas.MouseLeftButtonUp += (_, args) => { if (args.OriginalSource == canvas) Close(); };
         }
         Rebuild();
     }
 
-    private void ApplyBackdrop()
+    private void ScheduleBackdrop() => Dispatcher.BeginInvoke(() =>
     {
+        if (closed || released) return;
         backdrop = WheelBackdrop.TryShow(new WindowInteropHelper(this).Handle, Theme.Dark);
         System.Windows.Automation.AutomationProperties.SetHelpText(this, backdrop == null ? "Solid wheel" : "System acrylic wheel");
         if (backdrop == null) return;
         disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha);
         disk.Stroke = Rim;
-        foreach (var slot in slots) Paint(slot, false);
-    }
+        foreach (var slot in slots) Paint(slot, slot.Button.IsKeyboardFocused || slot == hovered);
+    }, DispatcherPriority.Background);
 
+    private Slot? hovered;
     private void Rebuild()
     {
         foreach (var slot in slots) canvas.Children.Remove(slot.Button);
         slots.Clear();
+        hovered = null;
         var commands = WheelCatalog.Shared.For(mode, files, preferences.ShowWebP,
             Tabrilo.Processing.OfficeRenderer.Available);
         sectors = Math.Max(2, commands.Length);
@@ -257,7 +260,7 @@ internal sealed class Wheel : Window
                 files = received;
                 CoverExternalTargets();
                 if (closed) return;
-                ApplyBackdrop();
+                ScheduleBackdrop();
                 Rebuild();
             }
             dragState = DragState.Acquired;
@@ -265,7 +268,12 @@ internal sealed class Wheel : Window
             Opacity = 1;
         }
         var slot = FindSlot(args.GetPosition(canvas));
-        foreach (var candidate in slots) Paint(candidate, candidate == slot);
+        if (slot != hovered)
+        {
+            if (hovered != null) Paint(hovered, false);
+            if (slot != null) Paint(slot, true);
+            hovered = slot;
+        }
         if (dragState == DragState.Acquired && slot is not null && (args.AllowedEffects & DragDropEffects.Copy) != 0)
             args.Effects = DragDropEffects.Copy;
     }
@@ -309,7 +317,8 @@ internal sealed class Wheel : Window
     {
         if (dragState != DragState.Acquired) return;
         dragState = DragState.Outside;
-        foreach (var slot in slots) Paint(slot, false);
+        if (hovered != null) Paint(hovered, false);
+        hovered = null;
         if (released) Cancel();
     }
 

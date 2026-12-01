@@ -97,10 +97,10 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 var mode = (WheelMode)(i % 3);
                 var clock = Stopwatch.StartNew();
                 var wheel = new Wheel([picture], new(), mode, (_, _) => { }, false);
-                wheel.Show();
                 var screens = System.Windows.Forms.Screen.AllScreens;
                 var area = screens[i % screens.Length].WorkingArea;
                 wheel.PositionAt(area.Right - 1, area.Bottom - 1);
+                wheel.Show();
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(wheel).Handle;
                 displayDpi[screens[i % screens.Length].DeviceName] = GetDpiForWindow(hwnd);
                 if (!GetWindowRect(hwnd, out var bounds) || bounds.Left < area.Left || bounds.Top < area.Top ||
