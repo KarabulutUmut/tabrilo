@@ -1,0 +1,19 @@
+--- a/Downloader/SPUDownloader.m
++++ b/Downloader/SPUDownloader.m
+@@ -9,2 +9,3 @@
+ #import "SPUDownloader.h"
++#import "TabriloReleaseRedirect.h"
+ #import "SPUDownloaderDelegate.h"
+@@ -52,2 +53,12 @@
+     return self;
++}
++
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
++    willPerformHTTPRedirection:(NSHTTPURLResponse *)response
++    newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler
++{
++    BOOL allowed = _mode == SPUDownloadModePersistent &&
++        TabriloAllowsReleaseRedirect(task.originalRequest.URL, response.URL, request.URL);
++    if (!allowed) [task cancel];
++    completionHandler(allowed ? request : nil);
+ }

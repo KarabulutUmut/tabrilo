@@ -44,6 +44,7 @@
               "null"
             ]
           },
+          "macShortcut": { "type": "string" },
           "kinds": {
             "type": "array",
             "uniqueItems": true,

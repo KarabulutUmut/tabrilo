@@ -135,8 +135,9 @@ internal static class InstalledUpdate
         var pdf = new Tabrilo.Processing.Pdfs(qpdf);
         var renderer = new Tabrilo.Processing.OfficeRenderer(engine, pdf);
         foreach (var extension in new[] { "docx", "pptx" })
-            await renderer.RenderAsync(Path.GetFullPath("tests/fixtures/layout." + extension), async path =>
+            await renderer.RenderAsync(Path.GetFullPath("tests/fixtures/hyperlink." + extension), async path =>
             {
+                OfficeLinks.CheckExport(path, extension);
                 using var document = await pdf.OpenForRenderingAsync(path, null, default);
                 Require(document.PageCount == 2, "installed Office layout page count");
                 await Tabrilo.Processing.Pdfs.RenderPageAsync(document, 2, 96, Tabrilo.Processing.ImageFormat.Png, default);

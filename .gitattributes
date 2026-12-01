@@ -4,3 +4,6 @@
 *.pdf binary
 *.heic binary
 *.rar binary
+# Preserve pinned patch context and the exact upstream license.
+apps/macos/libarchive-single-volume.patch whitespace=-space-before-tab
+packaging/licenses/libwebp/COPYING whitespace=-blank-at-eof

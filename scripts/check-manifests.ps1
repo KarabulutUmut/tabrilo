@@ -20,6 +20,25 @@ try {
         throw 'The command catalog does not match its schema.'
     }
 
+    $tokens = Get-Content shared/design/tokens.json -Raw | ConvertFrom-Json -AsHashtable
+    $wheel = Get-Content shared/contracts/wheel.json -Raw | ConvertFrom-Json -AsHashtable
+    $icons = Get-Content shared/design/wheel-icons.json -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($palette in 'wheel', 'light', 'dark') {
+        foreach ($value in $tokens[$palette].Values) {
+            if ($value -isnot [string] -or $value -notmatch '^#[a-fA-F0-9]{6}$') {
+                throw "Invalid color in Windows palette $palette."
+            }
+        }
+    }
+    if ($tokens.material.version -ne 1 -or $tokens.wheelDiameter -ne $wheel.diameter) {
+        throw 'Wheel design and geometry versions disagree.'
+    }
+    foreach ($id in @($wheel.actions + $wheel.tools + $wheel.conversion)) {
+        if (!$icons.commands.Contains($id) -or !$icons.paths.Contains($icons.commands[$id])) {
+            throw "Missing shared wheel artwork for $id."
+        }
+    }
+
     $dependencies = Get-Content shared/dependencies.json -Raw | ConvertFrom-Json
     $sdk = (Get-Content global.json -Raw | ConvertFrom-Json).sdk
     if ($sdk.version -ne $dependencies.assets.sdk.version -or $sdk.rollForward -ne 'disable') {
@@ -35,6 +54,12 @@ try {
 
     $workflows = @(Get-ChildItem .github/workflows -File | Where-Object Extension -in '.yml', '.yaml')
     $linter = Join-Path $root '.tools/actionlint/actionlint.exe'
+    if ($IsMacOS) {
+        $linter = Join-Path $root '.tools/actionlint/actionlint'
+        if (!(Test-Path -LiteralPath $linter -PathType Leaf)) {
+            throw 'Restore the pinned arm64 actionlint with sh apps/macos/restore-linter.sh.'
+        }
+    }
     if (!$workflows -or !(Test-Path -LiteralPath $linter -PathType Leaf)) {
         throw 'Workflow files and the pinned linter are required. Run scripts/restore-tools.ps1 -Validation.'
     }

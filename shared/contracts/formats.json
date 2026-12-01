@@ -43,10 +43,16 @@
     "color": "oriented-srgb",
     "jpegAlpha": "white-matte",
     "pdfRewrite": "new-document",
+    "officeExternalRelationships": {
+      "kinds": ["transitional-hyperlink", "strict-hyperlink"],
+      "macDestinations": "absolute-http-or-https-with-host-and-no-credentials",
+      "windowsInputDestinations": "hyperlink-type-only-no-uri-scheme-filter",
+      "windowsRenderedPdfUriSchemes": ["http", "https", "mailto"],
+      "remoteResources": "reject"
+    },
     "updateChannels": [
       "windows-x64/stable/core", "windows-x64/stable/office",
-      "macos-arm64/stable/core", "macos-arm64/stable/office",
-      "macos-x64/stable/core", "macos-x64/stable/office"
+      "macos-arm64/stable/core"
     ],
     "outputCollision": "numeric-suffix"
   }

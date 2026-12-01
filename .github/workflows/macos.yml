@@ -4,15 +4,55 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '42 6 * * 1'
 permissions:
   contents: read
 jobs:
   compile:
+    if: github.event_name != 'schedule'
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sh apps/macos/build.sh
-      - run: artifacts/macos/Tabrilo.app/Contents/MacOS/Tabrilo --self-check tests/fixtures/navigation.pdf
+          fetch-depth: 2
+      - name: Record the exact PR revision when it matches the integration tree
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet HEAD "$PR_HEAD"; then
+            git checkout --detach "$PR_HEAD"
+          fi
+      - name: Check documentation and its failure cases
+        shell: pwsh
+        run: ./scripts/check-docs.ps1 -SelfTest
+      - run: sh apps/macos/restore-linter.sh
+      - name: Check shared manifests and workflows
+        shell: pwsh
+        run: ./scripts/check-manifests.ps1
+      - name: Test archive publication and Move
+        run: sh apps/macos/test-file-operations.sh
+      - name: Verify profile migration and path boundaries
+        run: python3 -B tests/macos/test_review.py
+      - name: Test release asset policy
+        run: |
+          xcrun swiftc -import-objc-header apps/macos/TabriloReleaseRedirect.h apps/macos/Sources/UpdateDelivery.swift tests/macos/UpdatePolicy.swift -o "$RUNNER_TEMP/update-policy"
+          "$RUNNER_TEMP/update-policy"
+      - name: Package Tabrilo and verify bundled offline DOCX and PPTX exports
+        run: sh apps/macos/package.sh
+      - name: Inspect the package receipt
+        run: cat artifacts/package/macos/*/core/review.json
+  dependencies:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare native pins with upstream stable releases
+        run: sh apps/macos/check-dependency-versions.sh

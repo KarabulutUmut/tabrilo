@@ -4,7 +4,7 @@
 
 Tabrilo is a native desktop toolkit for working locally with images, PDFs, QR
 codes and archives. The Windows development build uses WPF and .NET 10. The
-macOS app has an AppKit wheel, native image/PDF export, image compression and metadata tools, and file actions.
+macOS app uses Swift and AppKit. Both platforms process user files locally.
 
 Tabrilo is in development and has no approved public release. See
 [STATUS.md](STATUS.md) for verification and remaining acceptance work.
@@ -109,9 +109,28 @@ On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the H
 
 ## macOS build
 
-`sh apps/macos/build.sh` builds the native bundle on a Mac with Xcode Command
-Line Tools. The bundle uses AppKit, Core Graphics and Image I/O. Finder acceptance requires a Mac desktop. See
-[STATUS.md](STATUS.md) for the Mac handoff.
+Build on Apple Silicon with Xcode, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
+
+```sh
+sh apps/macos/build.sh
+sh apps/macos/test-file-operations.sh --cross-volume
+sh apps/macos/package.sh
+sh apps/macos/install-review.sh "$PWD/artifacts/package/macos/$(git rev-parse HEAD)/core"
+open "$HOME/Applications/Tabrilo.app"
+```
+
+Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. To roll back, promote the retained predecessor.
+The app includes the signed LibreOffice renderer. DOCX and PPTX export to PDF, PNG and JPG offline on first use.
+Settings → Integration shows renderer health and component notices. Only a conversion starts the sandboxed renderer.
+
+Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
+For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
+The default wheel shortcut is Command-Shift-Space. Settings → Shortcuts changes app/editor bindings and the three mode keys.
+Settings → Integration shows Finder permission and gesture ownership. Grant Accessibility if you want global Finder gestures.
+Open ~/Applications/Tabrilo.app for daily use. Outputs remain beside originals by default.
+Copy Path separates exact Unicode paths with a newline. Recent results stores up to 50 published references.
+Choose **Quit Tabrilo** to exit. Closing Home keeps the menu-bar app running when background mode is enabled.
+Regular packages have an unconfigured update channel. See [STATUS.md](STATUS.md) for installed rehearsal and desktop evidence.
 
 ## Licensing and specification
 
