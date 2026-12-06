@@ -19,8 +19,8 @@
       },
       "Magick.NET.Core": {
         "type": "Transitive",
-        "resolved": "15.1.0",
-        "contentHash": "WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg=="
+        "resolved": "15.1.1",
+        "contentHash": "Jb8ph4BtzabDb9PRjXy1bWJVVZIelcOA1WicWzYgHhHeyzaKXbRgYdEq3DBQmFQgT/tw65oiyVTDee+SN1hX4Q=="
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
@@ -88,9 +88,9 @@
       "tabrilo.processing": {
         "type": "Project",
         "dependencies": {
-          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
-          "PDFsharp": "[6.2.4, 6.2.4]",
-          "SharpCompress": "[0.50.9, 0.50.9]",
+          "Magick.NET-Q8-x64": "[15.1.1, 15.1.1]",
+          "PDFsharp": "[6.5.0, 6.5.0]",
+          "SharpCompress": "[0.50.12, 0.50.12]",
           "System.IO.Hashing": "[11.0.0, 11.0.0]",
           "System.Security.Cryptography.Pkcs": "[11.0.0, 11.0.0]",
           "Tabrilo.Core": "[0.2.0, )",
@@ -100,27 +100,27 @@
       },
       "Magick.NET-Q8-x64": {
         "type": "CentralTransitive",
-        "requested": "[15.1.0, 15.1.0]",
-        "resolved": "15.1.0",
-        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "requested": "[15.1.1, 15.1.1]",
+        "resolved": "15.1.1",
+        "contentHash": "QEVGfonCIUkYZXglP1rD3yfwLomDevVe93RoFTpK+74YXV1YpHfymZMLJjakw4No1wU8EwjnHGjt/o77rwwYIg==",
         "dependencies": {
-          "Magick.NET.Core": "15.1.0"
+          "Magick.NET.Core": "15.1.1"
         }
       },
       "PDFsharp": {
         "type": "CentralTransitive",
-        "requested": "[6.2.4, 6.2.4]",
-        "resolved": "6.2.4",
-        "contentHash": "GhTr9F1uOYXHCIEOB5PXIgqn5a8WLsJL2m0eewTA0IvY1j6N4HGXHKKmEyB90/N6vrjmYamf41V9zbmdW2HY3g==",
+        "requested": "[6.5.0, 6.5.0]",
+        "resolved": "6.5.0",
+        "contentHash": "H9PYxFBvbevuYT5Q/d64MX7YxzEUuhl887fFTwN4By9vAKy9m54yBk5/Pm989KmBbtB2i6cUNa3Gve8loPSYkg==",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
         }
       },
       "SharpCompress": {
         "type": "CentralTransitive",
-        "requested": "[0.50.9, 0.50.9]",
-        "resolved": "0.50.9",
-        "contentHash": "Jm32AbptP318P+G4Bew0c72X7R1MXqImenXD9kfkygysZJCTfXfp01CLKuFhGvJGIxSw/dutEAaAlwNOZ8MBlw=="
+        "requested": "[0.50.12, 0.50.12]",
+        "resolved": "0.50.12",
+        "contentHash": "mWQN8nU4VTF0LMJSQsKLpMScgWzVuF9OE17r9y/kiXb6ssW2JIgWaCjWeNmD1Jt6N5u6Hs1aksJoRdLbb7jTcw=="
       },
       "System.IO.Hashing": {
         "type": "CentralTransitive",
@@ -157,11 +157,11 @@
     "net10.0-windows10.0.19041/win-x64": {
       "Magick.NET-Q8-x64": {
         "type": "CentralTransitive",
-        "requested": "[15.1.0, 15.1.0]",
-        "resolved": "15.1.0",
-        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "requested": "[15.1.1, 15.1.1]",
+        "resolved": "15.1.1",
+        "contentHash": "QEVGfonCIUkYZXglP1rD3yfwLomDevVe93RoFTpK+74YXV1YpHfymZMLJjakw4No1wU8EwjnHGjt/o77rwwYIg==",
         "dependencies": {
-          "Magick.NET.Core": "15.1.0"
+          "Magick.NET.Core": "15.1.1"
         }
       },
       "System.Security.Cryptography.Pkcs": {
