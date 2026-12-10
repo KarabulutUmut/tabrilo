@@ -36,9 +36,9 @@ public sealed class GlassScene(string folder) : Application
             var mode = Enum.Parse(core.GetType("Tabrilo.Core.WheelMode", true)!, "Convert");
             var screen = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
             var center = new Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2);
-            foreach (var scene in new[] { "light", "dark", "color", "wallpaper" })
+            foreach (var scene in new[] { "light", "dark", "color", "wallpaper", "dark-wall-light-app", "white-wall-dark-app" })
             {
-                applyTheme.Invoke(null, [scene == "dark" ? "Dark" : "Light", 1.0]);
+                applyTheme.Invoke(null, [scene is "dark" or "white-wall-dark-app" ? "Dark" : "Light", 1.0]);
                 var pane = new Canvas { Width = 480, Height = 480, Background = scene == "dark" ? Brushes.DimGray : Brushes.WhiteSmoke };
                 var bg = new Window { Content = pane, SizeToContent = SizeToContent.WidthAndHeight,
                     ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.None, ShowInTaskbar = false, Topmost = true };
@@ -62,6 +62,11 @@ public sealed class GlassScene(string folder) : Application
                     pane.Children.Clear();
                     var photo = new System.Windows.Media.Imaging.BitmapImage(new Uri(Path.GetFullPath(path)));
                     pane.Background = new ImageBrush(photo) { Stretch = Stretch.UniformToFill };
+                }
+                if (scene is "dark-wall-light-app" or "white-wall-dark-app")
+                {
+                    pane.Children.Clear();
+                    pane.Background = scene == "dark-wall-light-app" ? new SolidColorBrush(Color.FromRgb(25, 30, 43)) : Brushes.White;
                 }
                 bg.Show();
                 var start = bg.PointFromScreen(new Point(center.X, center.Y));

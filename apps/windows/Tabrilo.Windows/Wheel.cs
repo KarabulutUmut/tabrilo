@@ -22,6 +22,7 @@ internal sealed class Wheel : Window
     private WheelBackdrop? backdrop;
     private readonly System.Windows.Shapes.Ellipse disk;
     private readonly TextBlock fileCount;
+    private readonly Border centerCaption;
     private static Brush Resource(string name) => (Brush)Application.Current.FindResource(name);
     private readonly Dictionary<(string, double), Brush> tints = [];
     private Brush Face(string dark, string light, double alpha)
@@ -57,7 +58,7 @@ internal sealed class Wheel : Window
     private bool closed;
 
     private enum DragState { Proposed, Acquired, Outside, Committed, Cancelled }
-    private sealed record Slot(int Index, string Command, Button Button, System.Windows.Shapes.Path Path, TextBlock Label, System.Windows.Shapes.Path Icon);
+    private sealed record Slot(int Index, string Command, Button Button, System.Windows.Shapes.Path Path, TextBlock Label, System.Windows.Shapes.Path Icon, Border Caption);
 
     public Wheel(string[] files, Preferences preferences, WheelMode mode, Action<string, string[]> invoke, bool external)
     {
@@ -84,21 +85,12 @@ internal sealed class Wheel : Window
             IsHitTestVisible = false
         };
         canvas.Children.Add(disk);
-        hint = new TextBlock
-        {
-            Width = 96, Height = 39, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
-            Foreground = Resource("Text"), FontSize = Theme.Material.CenterSize, FontWeight = FontWeights.SemiBold, IsHitTestVisible = false,
-            Text = external ? "Waiting for dragged files" : "Choose an action\nEsc to cancel"
-        };
-        Canvas.SetLeft(hint, Center - hint.Width / 2);
-        Canvas.SetTop(hint, Center - 20);
-        canvas.Children.Add(hint);
-        fileCount = new TextBlock { Width = 96, TextAlignment = TextAlignment.Center, FontSize = Theme.Material.LabelSize,
-            Foreground = Resource("Text"), IsHitTestVisible = false };
-        Canvas.SetLeft(fileCount, Center - 48);
-        Canvas.SetTop(fileCount, Center + 3);
-        hint.Effect = fileCount.Effect = InkHalo();
-        canvas.Children.Add(fileCount);
+        hint = new TextBlock { TextAlignment = TextAlignment.Center, Foreground = Resource("Text"),
+            FontSize = Theme.Material.CenterSize, FontWeight = FontWeights.SemiBold };
+        fileCount = new TextBlock { TextAlignment = TextAlignment.Center, Foreground = Resource("Text"),
+            FontSize = Theme.Material.LabelSize, FontWeight = FontWeights.Medium };
+        var centerText = new StackPanel { Children = { hint, fileCount } };
+        centerCaption = Caption(canvas, centerText, new Point(Center, Center), 94);
         canvas.Background = Brushes.Transparent;
         Content = new Viewbox { Child = canvas };
         Closed += (_, _) =>
@@ -142,6 +134,7 @@ internal sealed class Wheel : Window
         if (backdrop == null) return;
         disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha * .4);
         disk.Stroke = Rim;
+        centerCaption.Background = CaptionSurface;
         foreach (var slot in slots) Paint(slot, slot == highlighted);
     }
 
@@ -157,13 +150,20 @@ internal sealed class Wheel : Window
         if (next != null) Paint(next, true);
     }
 
-    private static System.Windows.Media.Effects.DropShadowEffect? InkHalo()
+    // Keep an independently readable surface immediately behind the ink. The disk and sectors
+    // retain their native material, including when a dark scene sits behind the light app theme.
+    private Brush? CaptionSurface => backdrop == null ? null : Face("Disk", "Surface", .94);
+    private Border Caption(Canvas parent, FrameworkElement content, Point center, double width)
     {
-        if (SystemParameters.HighContrast) return null;
-        var effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3,
-            ShadowDepth = 0, Opacity = 1, Color = Theme.Dark ? Colors.Black : Colors.White };
-        effect.Freeze();
-        return effect;
+        var caption = new Border { Child = content, Background = CaptionSurface, CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(6, 3, 6, 3), HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+        TextOptions.SetTextFormattingMode(caption, TextFormattingMode.Display);
+        var host = new Grid { Width = width, Height = 66, IsHitTestVisible = false, Children = { caption } };
+        Canvas.SetLeft(host, Math.Round(center.X - width / 2));
+        Canvas.SetTop(host, Math.Round(center.Y - host.Height / 2));
+        parent.Children.Add(host);
+        return caption;
     }
     private void Rebuild()
     {
@@ -199,22 +199,17 @@ internal sealed class Wheel : Window
         {
             Data = Sector(index, sectors), Fill = Segment, Stroke = Rim, StrokeThickness = .65, IsHitTestVisible = !external
         };
-        var icon = new System.Windows.Shapes.Path { Data = WheelArtwork.Icon(command), StrokeThickness = 1.7,
+        var icon = new System.Windows.Shapes.Path { Data = WheelArtwork.Icon(command), StrokeThickness = 2,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
         var iconCanvas = new Canvas { Width = 24, Height = 24, Children = { icon } };
         var symbol = new Viewbox { Width = Theme.Material.IconSize, Height = Theme.Material.IconSize, Child = iconCanvas, IsHitTestVisible = false };
         var text = new TextBlock { Text = label, FontSize = Theme.Material.LabelSize, FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap, Width = 84, TextAlignment = TextAlignment.Center, IsHitTestVisible = false };
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 82, TextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 2, 0, 0), IsHitTestVisible = false };
         var interior = new Canvas { Width = Diameter, Height = Diameter };
         interior.Children.Add(shape);
-        Canvas.SetLeft(symbol, midpoint.X - symbol.Width / 2);
-        Canvas.SetTop(symbol, midpoint.Y - 8 - symbol.Height / 2);
-        symbol.Effect = InkHalo();
-        text.Effect = InkHalo();
-        interior.Children.Add(symbol);
-        Canvas.SetLeft(text, midpoint.X - text.Width / 2);
-        Canvas.SetTop(text, midpoint.Y + 5);
-        interior.Children.Add(text);
+        var legend = new StackPanel { Children = { symbol, text } };
+        var caption = Caption(interior, legend, midpoint, 96);
         var template = new ControlTemplate(typeof(Button));
         template.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
         var button = new Button
@@ -225,7 +220,7 @@ internal sealed class Wheel : Window
         };
         System.Windows.Automation.AutomationProperties.SetName(button, Commands.All.First(item => item.Id == command).Label);
         button.Click += (_, _) => Choose(command);
-        var slot = new Slot(index, command, button, shape, text, icon);
+        var slot = new Slot(index, command, button, shape, text, icon, caption);
         Paint(slot, false);
         if (!external)
         {
@@ -240,6 +235,7 @@ internal sealed class Wheel : Window
     private void Paint(Slot slot, bool active)
     {
         active &= slot.Button.IsEnabled;
+        slot.Caption.Background = CaptionSurface;
         slot.Path.Fill = SystemParameters.HighContrast ? (active ? SystemColors.HighlightBrush : SystemColors.WindowBrush) : active ? Selected : Segment;
         slot.Label.Foreground = SystemParameters.HighContrast ? (active ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush) :
             active && backdrop == null ? Brushes.White : Resource("Text");
