@@ -11,6 +11,7 @@ if ($review.identity.flavor -cne 'office' -or $review.identity.channel -notin 'l
     throw 'Supply the full Windows x64 Tabrilo installer.'
 }
 $directory = New-Item -ItemType Directory -Force -Path "$TabriloRoot/artifacts/promotion/$($review.identity.sourceCommit)"
+& "$PSScriptRoot/inspect-appsdk.ps1" -Payload (Split-Path $review.executable) -Output "$($directory.FullName)/windows-appsdk.json"
 $output = Join-Path $directory.FullName 'windows-review.json'
 [ordered]@{schemaVersion=2;purpose='local-review';candidates=@{'windows-x64'=$review}} |
     ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $output

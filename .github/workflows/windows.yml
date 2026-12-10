@@ -22,6 +22,29 @@ jobs:
   rehearsal:
     if: github.event_name == 'workflow_dispatch' && inputs.coordinated
     uses: ./.github/workflows/prepare.yml
+  retention:
+    if: github.event_name == 'workflow_dispatch' && inputs.coordinated
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: |
+          ./scripts/restore-tools.ps1 -Office -Installer
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/test-full-retention.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: full-retention
+          path: artifacts/tests/retention-*/measurements.json
+          retention-days: 7
+          if-no-files-found: error
   relink:
     name: Rebuild native codec with replacement libde265
     if: github.event_name == 'workflow_dispatch'

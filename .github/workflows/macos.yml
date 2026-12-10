@@ -55,7 +55,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Test audit failure handling
-        run: python3 -I tests/maintenance/test_audit.py
+        run: |
+          python3 -I tests/maintenance/test_audit.py
+          python3 -I tests/maintenance/test_release.py
       - name: Compare native pins with upstream stable releases
         env:
           GITHUB_TOKEN: ${{ github.token }}
