@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      coordinated:
+        description: Also build both platforms and join the inspected release receipts
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  rehearsal:
+    if: github.event_name == 'workflow_dispatch' && inputs.coordinated
+    uses: ./.github/workflows/prepare.yml
   relink:
     name: Rebuild native codec with replacement libde265
     if: github.event_name == 'workflow_dispatch'
@@ -68,6 +76,7 @@ jobs:
           }
           ./scripts/restore-tools.ps1 -Office
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ('${{ matrix.old }}' -eq '${{ matrix.new }}') { $env:TABRILO_TEST_UPDATE_UI = '1' }
           ./scripts/rehearse-update.ps1 -OldFlavor '${{ matrix.old }}' -NewFlavor '${{ matrix.new }}'
   test:
     name: Windows build and processing tests

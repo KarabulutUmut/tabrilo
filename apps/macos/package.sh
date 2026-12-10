@@ -8,6 +8,9 @@ status=$(git status --porcelain)
 [ -z "$status" ] || { echo "Commit the package inputs before making a review receipt." >&2; exit 1; }
 revision=$(git rev-parse HEAD)
 parent="$root/artifacts/package/macos/$revision"
+if [ "${TABRILO_COORDINATED:-0}" = 1 ] || [ "${TABRILO_PACKAGE_CHANNEL:-review}" = stable ]; then
+    parent="$root/artifacts/package/coordinated/$revision/macos-${TABRILO_PACKAGE_CHANNEL:-review}"
+fi
 mkdir -p "$parent"
 out="$parent/$edition"
 [ ! -e "$out" ] || { echo "This revision and edition already have a package; inspect its receipt." >&2; exit 1; }
@@ -50,9 +53,9 @@ PYMETA
 hash=$(shasum -a 256 "$stage/$name" | cut -d' ' -f1)
 bytes=$(stat -f%z "$stage/$name")
 installed=$(find "$bundle" -type f -exec stat -f%z {} + | awk '{s+=$1} END {printf "%.0f",s}')
-jq -n --arg source "$revision" --arg edition "$edition" --arg version "$version" --arg build "$build" \
+jq -n --arg channel "$(plutil -extract TabriloChannel raw -o - "$plist")" --arg source "$revision" --arg edition "$edition" --arg version "$version" --arg build "$build" \
   --arg file "$name" --arg digest "$hash" --argjson bytes "$bytes" --argjson installed "$installed" \
-  '{source:$source,edition:$edition,renderer:"bundled",rendererBundle:"LibreOffice.bundle",version:$version,build:$build,platform:"macos",architecture:"arm64",minimumOS:"15.0",channel:"review",archive:$file,sha256:$digest,archiveBytes:$bytes,installedFileBytes:$installed}' > "$stage/review.json"
+  '{source:$source,edition:$edition,renderer:"bundled",rendererBundle:"LibreOffice.bundle",version:$version,build:$build,platform:"macos",architecture:"arm64",minimumOS:"15.0",channel:$channel,archive:$file,sha256:$digest,archiveBytes:$bytes,installedFileBytes:$installed}' > "$stage/review.json"
 sh tests/macos/check-bundled-renderer.sh "$install" "$root/tests/fixtures"
 status=$(git status --porcelain)
 [ -z "$status" ] || { echo "Package inputs changed during verification." >&2; exit 1; }

@@ -22,12 +22,14 @@ if ($Help) { Get-Help $PSCommandPath; exit 0 }
 try {
     if (!$Version) { $Version = ([xml](Get-Content -Raw (Join-Path $TabriloRoot 'Directory.Build.props'))).Project.PropertyGroup.Version }
     if (@($Version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) { throw 'Version parts must be at most 65535.' }
-    $qpdf = Join-Path $TabriloRoot '.tools/qpdf/qpdf-12.4.2-msvc64/bin/qpdf.exe'
+    $qpdf = Join-Path $TabriloRoot '.tools/qpdf-12.4.3/qpdf-12.4.3-msvc64/bin/qpdf.exe'
     $nsis = Join-Path $TabriloRoot '.tools/nsis-unpacked/nsis-3.13/makensis.exe'
     if (!(Test-Path -LiteralPath $qpdf)) { throw 'Restore qpdf with scripts/restore-tools.ps1.' }
     if (!$PayloadOnly -and !(Test-Path -LiteralPath $nsis)) { throw 'Restore NSIS with scripts/restore-tools.ps1 -Installer.' }
     $channel = if ($IsolatedTest) { 'isolated-test' } elseif ($StableCandidate) { 'stable' } else { 'local' }
     if ($StableCandidate) {
+        $release = Get-Content "$TabriloRoot/shared/contracts/release.json" -Raw | ConvertFrom-Json
+        if (!$PSBoundParameters.ContainsKey('Version') -or $Version -cne $release.version) { throw 'Stable version differs from the coordinated release contract.' }
         $trust = Get-Content "$TabriloRoot/shared/contracts/windows-update.json" -Raw | ConvertFrom-Json
         if ($IsolatedTest -or $trust.feed -notmatch '^https://karabulutumut\.github\.io/tabrilo/updates/windows-x64\.xml$' -or !$trust.publicKey -or
             $trust.channel -ne 'stable' -or (git -C $TabriloRoot status --porcelain)) {
@@ -88,7 +90,7 @@ try {
         }
     }
     foreach ($runtime in 'microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64') {
-        $runtimeRoot = Join-Path $packages "$runtime/10.0.15"
+        $runtimeRoot = Join-Path $packages "$runtime/10.0.16"
         Get-ChildItem -LiteralPath $runtimeRoot -File | Where-Object Name -Match '^(license|third-party-notices)(\.|$)' |
             ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $licenses "$runtime-$($_.Name)") }
     }

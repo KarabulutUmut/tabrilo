@@ -47,7 +47,24 @@ p="$contents/Info.plist"
 plutil -insert CFBundleVersion -string "$build" "$p"
 plutil -insert CFBundleIdentifier -string "$id" "$p"
 plutil -insert TabriloSourceRevision -string "$revision" "$p"
-plutil -insert TabriloChannel -string review "$p"
+channel=${TABRILO_PACKAGE_CHANNEL:-review}
+case "$channel" in review|stable) ;; *) echo "Unsupported package channel" >&2; exit 2;; esac
+if [ "${TABRILO_COORDINATED:-0}" = 1 ] || [ "$channel" = stable ]; then
+    version=$(plutil -extract version raw -o - shared/contracts/release.json)
+    printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    plutil -replace CFBundleShortVersionString -string "$version" "$p"
+fi
+if [ "$channel" = stable ]; then
+    [ "$revision" = "${TABRILO_APPROVED_RELEASE_COMMIT:-}" ] && [ -z "$(git status --porcelain)" ] || exit 2
+    key=$(jq -er '.publicKey | select(type == "string" and test("^[A-Za-z0-9+/]{43}=$"))' shared/contracts/macos-update.json)
+    [ "$(printf '%s' "$key" | base64 -D | wc -c | tr -d ' ')" = 32 ] || exit 2
+    [ "$(jq -er .publisherMode shared/contracts/macos-update.json)" = ad-hoc ] || { echo "No approved Mac publisher mode" >&2; exit 2; }
+    feed=$(plutil -extract macFeed raw -o - shared/contracts/release.json)
+    [ "$feed" = https://karabulutumut.github.io/tabrilo/updates/macos-arm64.xml ] || exit 2
+    plutil -insert SUFeedURL -string "$feed" "$p"
+    plutil -insert SUPublicEDKey -string "$key" "$p"
+fi
+plutil -insert TabriloChannel -string "$channel" "$p"
 plutil -insert TabriloEdition -string "$edition" "$p"
 plutil -insert TabriloArchitecture -string arm64 "$p"
 w="$worker/Contents/Info.plist"

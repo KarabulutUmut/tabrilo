@@ -1,0 +1,6 @@
+{
+  "version": "0.3.0",
+  "repository": "KarabulutUmut/tabrilo",
+  "windowsFeed": "https://karabulutumut.github.io/tabrilo/updates/windows-x64.xml",
+  "macFeed": "https://karabulutumut.github.io/tabrilo/updates/macos-arm64.xml"
+}
