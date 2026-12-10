@@ -31,6 +31,8 @@ Private evidence lives under `artifacts/verification/final-windows`. On Windows 
 during transfer and after verification. Forced termination left 655,360 and 622,387,109 bytes respectively. Another partial run left 3,145,728 bytes.
 The new isolated handoff ran full signed Setup. The disposable installation and profile were removed. Both daily registered versions remained.
 The synthetic installer retained unknown, altered, linked, incomplete and locked entries. The offline release fixtures reject altered feeds, receipts and bytes.
+The first hosted run found a partial name still visible immediately after forced exit and a sampler racing a retiring directory.
+The transfer now unlinks its name even with another reader open. The sampler avoids retiring versions and records vanished stages.
 Use the external owner guide for measurements and final CI links. Native publisher, hosted delivery and physical drag evidence remain distinct.
 
 ## Maintenance and release preparation

@@ -37,9 +37,9 @@ if (args is ["--installed-layout", var renderer])
     Console.WriteLine($"Two pages decoded per installed renderer fixture, unchanged input hashes. Evidence {evidence}");
     return 0;
 }
-if (args is ["--cache-holder", var cacheRoot, var keyName])
+if (args is ["--cache-holder", var cacheRoot, var keyName, var phase])
 {
-    InstallerCacheTests.Hold(cacheRoot,keyName);
+    InstallerCacheTests.Hold(cacheRoot,keyName,phase=="consent");
     return 0;
 }
 if (args is ["--update-trust"])

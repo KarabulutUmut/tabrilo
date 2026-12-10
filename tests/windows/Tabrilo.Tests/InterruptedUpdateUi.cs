@@ -120,8 +120,15 @@ internal static class InterruptedUpdateUi
                     await Press(Home,Name("Quit Tabrilo")); await app.WaitForExitAsync(time.Token);
                 }
                 var leftovers=Transfers();
+                var immediate=leftovers.Length;
+                // Observe actual OS process teardown separately from the result on relaunch.
+                // No file is deleted by the harness. A persistent name still fails the check.
+                var settle=Stopwatch.StartNew();
+                while(!baseline && leftovers.Length>0 && settle.Elapsed<TimeSpan.FromSeconds(5))
+                { await Task.Delay(100); leftovers=Transfers(); }
                 long after=leftovers.Sum(p=>new FileInfo(p).Length);
-                rows.Add(new {test,observedTransferBytes=peak,newCacheBytesAfterExit=after,filesAfterExit=leftovers.Length,
+                rows.Add(new {test,observedTransferBytes=peak,immediateFilesAfterExit=immediate,settleMs=settle.ElapsedMilliseconds,
+                    newCacheBytesAfterExit=after,filesAfterExit=leftovers.Length,
                     wholeCacheBytes=Directory.GetFiles(cache).Sum(p=>new FileInfo(p).Length),sourceSHA256=Convert.ToHexString(sourceHash)});
                 File.WriteAllText(Path.Combine(evidence,"interruptions.json"),JsonSerializer.Serialize(rows));
                 Console.WriteLine($"{test}: observed transfer {peak}, retained {after} bytes.");

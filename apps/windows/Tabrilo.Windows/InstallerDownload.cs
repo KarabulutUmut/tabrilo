@@ -32,6 +32,10 @@ internal sealed class InstallerDownload : IDisposable, IAsyncDisposable
             Dispose();
             throw new IOException("Could not create an owned temporary installer.", error);
         }
+        // Remove the name when this owner closes even if a scanner is still reading.
+        // The scanner retains its existing handle. NSIS launch explicitly clears this state.
+        try { InstallerReceipt.Mark(owner, 11); } // DELETE | POSIX_SEMANTICS | ON_CLOSE
+        catch { Dispose(); throw; }
     }
 
     internal FileStream OpenWriter() => new(Path, FileMode.Open, FileAccess.Write, FileShare.Read | FileShare.Delete,

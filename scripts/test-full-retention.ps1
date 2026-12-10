@@ -33,7 +33,7 @@ function Run($file,$arguments) {
 function FileBytes($dir) {
     if (![IO.Directory]::Exists($dir)) {return [long]0}
     [long]$bytes=0
-    foreach($file in Get-ChildItem -LiteralPath $dir -File -Recurse -Force -ErrorAction SilentlyContinue) { $bytes+=$file.Length }
+    foreach($file in [IO.DirectoryInfo]::new($dir).EnumerateFiles('*',[IO.SearchOption]::AllDirectories)) { $bytes+=$file.Length }
     return $bytes
 }
 foreach($i in 0..3) {
@@ -47,13 +47,18 @@ foreach($i in 0..3) {
     $stageBytes=(Get-ChildItem -LiteralPath $payload -Recurse -File -Force|Measure-Object Length -Sum).Sum
     $freeBefore=(Get-PSDrive -Name ([IO.Path]::GetPathRoot($root).Substring(0,1))).Free
     $p=Start-Process -FilePath $exe -ArgumentList '/S' -WindowStyle Hidden -PassThru
-    [long]$peakRoot=0
     [long]$peakStage=0
+    $vanishedSamples=0
     do {
-        $peakRoot=[Math]::Max($peakRoot,(FileBytes $root))
+        # Never traverse the active or retiring trees while Setup validates or moves them.
+        # Only the temporary staging sample may disappear. Quiescent root measurements stay strict.
         foreach($stage in Get-ChildItem -LiteralPath "$root/versions" -Directory -ErrorAction SilentlyContinue |
-                Where-Object Name -NotMatch '^\d+\.\d+\.\d+$') {
-            $peakStage=[Math]::Max($peakStage,(FileBytes $stage.FullName))
+                Where-Object {$_.Name -notmatch '^\d+\.\d+\.\d+$' -and !$_.Name.StartsWith('.retiring-')}) {
+            try { $peakStage=[Math]::Max($peakStage,(FileBytes $stage.FullName)) }
+            catch {
+                if(($_.Exception.GetBaseException().HResult -band 0xffff) -notin 2,3){throw}
+                $vanishedSamples++
+            }
         }
     } while (!$p.WaitForExit(2000))
     if($p.ExitCode){throw "Isolated Setup exited $($p.ExitCode)"}
@@ -70,7 +75,7 @@ foreach($i in 0..3) {
         Check-Renderer $previous
     }
     $rows+=@{version=$v;recovery=$previous;folders=$versions.Name;stagedPayloadBytes=$stageBytes;
-        observedPeakInstallRootBytes=$peakRoot;observedPeakInstallerStageBytes=$peakStage;
+        observedPeakInstallerStageBytes=$peakStage;vanishedStageSamples=$vanishedSamples;
         updateCacheBytes=(FileBytes "$env:LOCALAPPDATA/$kind/Updates");freeBeforeSetup=$freeBefore;
         freeAfterChecks=(Get-PSDrive -Name ([IO.Path]::GetPathRoot($root).Substring(0,1))).Free;
         setupBytes=(Get-Item -LiteralPath $exe).Length;rootBytes=(Get-ChildItem -LiteralPath $root -Recurse -File -Force|Measure-Object Length -Sum).Sum}

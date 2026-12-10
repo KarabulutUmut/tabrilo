@@ -198,6 +198,7 @@ internal sealed class Updates : IDisposable
         Directory.CreateDirectory(root);
         using var rootPin = new Tabrilo.Processing.DirectoryPin(root);
         Directory.CreateDirectory(directory);
+        await Task.Run(() => InstallerReceipt.Recover(directory), token);
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < 4 * candidate.Length + (256L << 20))
             throw new IOException("Free disk space for the installer and its staged payload, then retry.");
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);
