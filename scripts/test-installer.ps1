@@ -8,7 +8,11 @@ function BuildFixture($label, $version, [bool] $office) {
     $output = Join-Path $work $label
     $payload = Join-Path $output 'payload'
     $null = New-Item -ItemType Directory -Path "$payload/licenses"
-    [IO.File]::WriteAllText("$payload/Tabrilo.exe", $label)
+    $compiler = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    "internal class Health { static int Main(string[] args) { return args.Length == 1 && args[0] == `"--self-check`" ? 0 : 1; } }" | Set-Content "$output/health.cs"
+    & $compiler /nologo "/out:$payload\Tabrilo.exe" "$output\health.cs" | Out-Host
+    if ($LASTEXITCODE) { throw 'Fixture compile failed' }
+    [IO.File]::WriteAllText("$payload/label.txt", $label)
     if ($office) {
         $null = New-Item -ItemType Directory -Path "$payload/tools/office"
         [IO.File]::WriteAllText("$payload/tools/office/sample", 'optional')
@@ -47,7 +51,7 @@ RunSetup $core
 Require (Test-Path "$v1/Uninstall.exe") 'Retry failed to complete interrupted registration.'
 RunSetup $office 2
 RunSetup $changed 2
-Require ((Get-Content "$v1/Tabrilo.exe") -eq 'core' -and !(Test-Path "$v1/tools/office")) 'Unexpected core component change.'
+Require ((Get-Content "$v1/label.txt") -eq 'core' -and !(Test-Path "$v1/tools/office")) 'Unexpected core component change.'
 RunSetup $core
 Remove-Item -LiteralPath "$v1/licenses/NSIS-COPYING.txt"
 $lock = [IO.File]::Open("$v1/Tabrilo.exe", 'Open', 'Read', 'None')
@@ -61,8 +65,24 @@ RunSetup $core 2
 Require ((Get-Content "$v1/tools/office/sample") -eq 'optional') 'Office was lost on same-version rejection.'
 [IO.File]::WriteAllText("$v1/keep.txt", 'unrelated')
 RunSetup $upgrade
-Require ((Get-Content "$v2/Tabrilo.exe") -eq 'next' -and !(Test-Path "$v2/tools/office")) 'New core version is incomplete.'
-RunSetup "$v2/Uninstall.exe"
+Require ((Get-Content "$v2/label.txt") -eq 'next' -and !(Test-Path "$v2/tools/office")) 'New core version is incomplete.'
+$rows = @()
+foreach ($v in '1.0.2','1.0.3','1.0.4') {
+    $fixture = BuildFixture "version-$v" $v $false
+    RunSetup $fixture
+    $active = Get-ItemPropertyValue "HKCU:/Software/$kind" Version
+    $keep = Get-ItemPropertyValue "HKCU:/Software/$kind" Recovery
+    Require ($active -eq $v -and $keep -eq ('1.0.' + ([int]$v.Split('.')[2] - 1))) 'Incorrect recovery version.'
+    $prior = Join-Path "$install/versions" $keep
+    $health = Start-Process "$prior/Tabrilo.exe" -ArgumentList '--self-check' -WindowStyle Hidden -Wait -PassThru
+    Require ($health.ExitCode -eq 0) 'Recovery executable failed.'
+    $names = @(Get-ChildItem "$install/versions" -Directory | Select-Object -ExpandProperty Name)
+    Require ($names.Count -eq 3 -and $names -contains '1.0.0' -and $names -contains $v -and $names -contains $keep) 'Unexpected retention.'
+    Require ((Get-Content "$v1/keep.txt") -eq 'unrelated') 'Unknown file was altered.'
+    $rows += @{version=$v;recovery=$keep;held='1.0.0';bytes=(Get-ChildItem $install -Recurse -File | Measure-Object Length -Sum).Sum}
+}
+$rows | ConvertTo-Json | Set-Content "$work/retention.json"
+RunSetup "$install/versions/1.0.4/Uninstall.exe"
 Require (!(Test-Path "$v1/tools/office/sample") -and !(Test-Path "$v1/Tabrilo.exe") -and !(Test-Path $v2) -and
     (Get-Content "$v1/keep.txt") -eq 'unrelated') 'Uninstall did not respect version ownership.'
 # Remove just our synthetic marker and its now-empty parents.

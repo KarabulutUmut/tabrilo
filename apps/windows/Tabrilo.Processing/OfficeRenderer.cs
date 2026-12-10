@@ -79,6 +79,8 @@ public sealed class OfficeRenderer
         var start = new ProcessStartInfo(engine) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
         start.Environment["TEMP"] = root;
         start.Environment["TMP"] = root;
+        start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        start.Environment["PYTHONPYCACHEPREFIX"] = Path.Combine(root, "pycache");
         foreach (var value in new[] { "-env:UserInstallation=" + new Uri(profile.Parent!.FullName).AbsoluteUri,
             "--headless", "--nologo", "--norestore", "--nodefault", "--convert-to",
             extension == ".docx" ? "pdf:writer_pdf_Export" : "pdf:impress_pdf_Export", "--outdir", root, local })

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Win32;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -35,10 +36,100 @@ internal static class PayloadReceipt
         return path;
     }
 
+    private static bool Numeric(string value)
+    {
+        return value != null && Regex.IsMatch(value, @"\A(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}\z");
+    }
+
+    private static bool Verified(string directory, string digest)
+    {
+        return digest != null && Main(new[] { "check", directory, digest }) == 0;
+    }
+
+    // Only prune a complete receipt tree, including an independently registered uninstaller.
+    // Unknown files or empty directories, links, altered bits and missing entries all preserve the tree.
+    private static bool Prune(string directory, string digest, string uninstaller)
+    {
+        if (!Verified(directory, digest) || uninstaller == null) return false;
+        var receipt = Entry(directory, "payload.receipt");
+        var uninstall = Entry(directory, "Uninstall.exe");
+        if (Hash(uninstall) != uninstaller) return false;
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { receipt, uninstall };
+        foreach (var line in File.ReadAllLines(receipt).Skip(1))
+            if (!known.Add(Entry(directory, line.Split('\t')[1]))) return false;
+        var stack = new Stack<string>();
+        stack.Push(directory);
+        while (stack.Count != 0)
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(stack.Pop()))
+            {
+                if (!known.Remove(path)) return false;
+                var attributes = File.GetAttributes(path);
+                if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) != 0) return false;
+                if ((attributes & FileAttributes.Directory) != 0) stack.Push(path);
+                else using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+            }
+        }
+        if (known.Count != 0) return false;
+        // A crash cannot affect the active or recovery paths. Interrupted retirements stay for inspection.
+        var retired = Path.Combine(Path.GetDirectoryName(directory), ".retiring-" + Guid.NewGuid().ToString("N"));
+        Directory.Move(directory, retired);
+        if (Main(new[] { "remove", retired, digest }) != 0) throw new IOException("Incomplete retirement.");
+        var finalUninstaller = Entry(retired, "Uninstall.exe");
+        if (Hash(finalUninstaller) == uninstaller) File.Delete(finalUninstaller);
+        Directory.Delete(retired, false);
+        return true;
+    }
+
+    private static int Retain(string identity, string active, string previous)
+    {
+        if (!Regex.IsMatch(identity, @"\ATabrilo(?:-[a-zA-Z0-9-]+)?\z") || !Numeric(active)) return 2;
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", identity, "versions");
+        CheckAncestors(root);
+        using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var app = user.OpenSubKey(@"Software\" + identity, true))
+        using (var versions = app.OpenSubKey("Versions", true))
+        using (var helpers = app.CreateSubKey("Uninstallers"))
+        {
+            if ((string)app.GetValue("Version") != active || !Verified(Entry(root, active), versions.GetValue(active) as string)) return 2;
+            helpers.SetValue(active, Hash(Entry(Entry(root, active), "Uninstall.exe")));
+            var saved = app.GetValue("Recovery") as string;
+            var older = versions.GetValueNames().Where(v => Numeric(v) && new Version(v) < new Version(active))
+                .OrderByDescending(v => new Version(v)).ToArray();
+            string keep = null;
+            foreach (var v in new[] { previous, saved }.Concat(older).Distinct())
+            {
+                if (!older.Contains(v) || !Verified(Entry(root, v), versions.GetValue(v) as string)) continue;
+                keep = v;
+                break;
+            }
+            if (keep == null) app.DeleteValue("Recovery", false);
+            else app.SetValue("Recovery", keep);
+            int held = 0, removed = 0;
+            foreach (var v in older.Where(v => v != keep))
+            {
+                try
+                {
+                    if (keep == null || !Prune(Entry(root, v), versions.GetValue(v) as string, helpers.GetValue(v) as string))
+                    { held++; continue; }
+                    versions.DeleteValue(v);
+                    helpers.DeleteValue(v);
+                    removed++;
+                }
+                catch (IOException) { held++; }
+                catch (UnauthorizedAccessException) { held++; }
+            }
+            app.SetValue("RetentionReport", "Removed " + removed + ", retained for inspection " + held);
+        }
+        return 0;
+    }
+
     private static int Main(string[] args)
     {
         try
         {
+            if (args.Length == 2 && args[0] == "guard") { CheckAncestors(Path.GetFullPath(args[1])); return 0; }
+            if (args.Length == 4 && args[0] == "retain") return Retain(args[1], args[2], args[3]);
             if (args.Length < 3 || !new[] { "check", "repair", "remove" }.Contains(args[0])) return 2;
             var root = Path.GetFullPath(args[1]);
             var receipt = Entry(root, "payload.receipt");
