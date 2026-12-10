@@ -106,7 +106,7 @@ internal static class InstalledUpdate
         var retained = storage.Read();
         Require(retained.Appearance == "Dark" && !retained.UseTray && retained.CheckUpdatesOnStartup == exerciseUi &&
             retained.Shortcuts.GetValueOrDefault("wheel") == "Ctrl+Shift+Space" && retained.ExportDirectory == evidence &&
-            retained.Recent.Single().Path == export, "update preserved preferences, shortcut, export directory and history");
+            retained.Recent.Count(r => r.Path == export) == 1 && retained.Recent.Length == (exerciseUi && !explicitSwitch && !manualMigration ? 3 : 1), "update preserved preferences, shortcut, export directory and history");
         await Run(Path.Combine(Path.GetDirectoryName(upgraded)!, "Uninstall.exe"), "/S");
         var elapsed = Stopwatch.StartNew();
         // NSIS starts an independent uninstaller. Two full Office receipts take longer on a fresh runner.

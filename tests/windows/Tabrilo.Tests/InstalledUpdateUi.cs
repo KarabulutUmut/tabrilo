@@ -6,12 +6,53 @@ internal static class InstalledUpdateUi
 {
     public static async Task Run(string original, string upgraded, string feed)
     {
+        var evidence = Directory.GetParent(feed)!.FullName;
+        var source = Path.Combine(evidence, "overlap.heic");
+        File.Copy(Path.GetFullPath("tests/fixtures/color.heic"), source, false);
+        var originalHash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source));
+        File.WriteAllText(Path.Combine(feed, "exercise-overlap"), "");
+        File.WriteAllText(Path.Combine(feed, "hold-feed"), "");
         var start = new ProcessStartInfo(original) { UseShellExecute = false };
         start.ArgumentList.Add("--isolated-feed");
         start.ArgumentList.Add(feed);
+        start.ArgumentList.Add(source);
         using var old = Process.Start(start) ?? throw new IOException("Could not start the installed review window.");
         long peakPrivate = 0;
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        async Task Wait(Func<bool> done)
+        {
+            while (!done()) { if (old.HasExited) throw new IOException("Unexpected restart."); await Task.Delay(75, timeout.Token); }
+        }
+        Condition Named(string name) => new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, old.Id),
+            new PropertyCondition(AutomationElement.NameProperty,name));
+        async Task Invoke(string window, string name)
+        {
+            AutomationElement? button = null;
+            await Wait(() => {
+                var parent = window == "Home" ? old.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(old.MainWindowHandle)
+                    : AutomationElement.RootElement.FindFirst(TreeScope.Children, Named(window));
+                button = parent?.FindFirst(TreeScope.Descendants, new AndCondition(Named(name),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
+                return button?.Current.IsEnabled == true;
+            });
+            ((InvokePattern)button!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        }
+        await Wait(() => File.Exists(Path.Combine(feed,"checking")));
+        await Invoke("Home","Actions wheel · Ctrl+Shift+Space");
+        await Invoke("Tabrilo actions","JPG");
+        await Wait(() => Directory.GetFiles(evidence,"overlap*.jpg").Length == 1);
+        using (var jpg = new System.Drawing.Bitmap(Directory.GetFiles(evidence,"overlap*.jpg").Single()))
+            if (jpg.Width < 1 || jpg.Height < 1) throw new IOException("Wheel result unreadable.");
+        Console.WriteLine("Installed keyboard wheel published one decoded JPEG during a stalled signed-feed check.");
+        await Invoke("Home","Settings");
+        await Invoke("Home","Cancel update check or download");
+        await Wait(() => AutomationElement.FromHandle(old.MainWindowHandle).FindFirst(TreeScope.Descendants, Named("Update cancelled.")) != null);
+        File.Delete(Path.Combine(feed,"checking"));
+        await Invoke("Home","Check for updates…");
+        await Wait(() => File.Exists(Path.Combine(feed,"checking")));
+        await Invoke("Home","Home");
+        File.Delete(Path.Combine(feed,"hold-feed"));
+        Console.WriteLine("Cancelled the stalled update independently and retried from Settings.");
         foreach (var title in new[] { "Signed update", "Install update" })
         {
             var match = new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, old.Id),
@@ -30,6 +71,15 @@ internal static class InstalledUpdateUi
                 if (yes is null) continue;
                 ((InvokePattern)yes.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                 Console.WriteLine($"Accepted installed application's {title} dialog.");
+                if (title == "Signed update")
+                {
+                    await Wait(() => File.Exists(Path.Combine(feed,"transferring")));
+                    await Invoke("Home","PNG");
+                    await Wait(() => Directory.GetFiles(evidence,"overlap*.png").Length == 1);
+                    if (File.Exists(upgraded) || !originalHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source))))
+                        throw new IOException("Premature installation or source change.");
+                    Console.WriteLine("Home published PNG during throttled transfer. Source SHA-256 unchanged, no replacement started.");
+                }
                 break;
             }
         }

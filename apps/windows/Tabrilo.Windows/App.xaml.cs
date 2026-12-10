@@ -29,7 +29,7 @@ public partial class App : Application
     {
         base.OnStartup(args);
 #if ISOLATED_ACCEPTANCE
-        if (args.Args is ["--isolated-feed", var isolatedFolder])
+        if (args.Args is ["--isolated-feed", var isolatedFolder, ..])
             Updates.IsolatedFolder = Path.GetFullPath(isolatedFolder);
         if (args.Args is ["--exercise-installed-update", var feedDirectory])
         {
@@ -64,6 +64,10 @@ public partial class App : Application
         }
         InputPaths = args.Args.Length > 0 && args.Args[0].StartsWith("--", StringComparison.Ordinal)
             ? [] : args.Args.Where(Path.IsPathFullyQualified).ToArray();
+#if ISOLATED_ACCEPTANCE
+        if (Updates.IsFixture && args.Args is ["--isolated-feed", _, var input] && Path.IsPathFullyQualified(input))
+            InputPaths = [input];
+#endif
         MainWindow = new MainWindow();
         MainWindow.Show();
     }

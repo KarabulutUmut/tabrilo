@@ -65,7 +65,7 @@ internal sealed class Updates : IDisposable
 
     private sealed class FixtureTransport(string folder) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var file = request.RequestUri?.AbsolutePath switch
             {
@@ -74,8 +74,29 @@ internal sealed class Updates : IDisposable
                 "/setup.exe" => "setup.exe",
                 _ => throw new InvalidDataException("Unknown isolated feed asset.")
             };
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                { Content = new StreamContent(File.OpenRead(Path.Combine(folder, file))) });
+            // Deterministic delays exist only in the isolated acceptance build.
+            if (File.Exists(Path.Combine(folder, "exercise-overlap")))
+            {
+                if (file == "appcast.xml")
+                {
+                    await File.WriteAllTextAsync(Path.Combine(folder, "checking"), "", token);
+                    while (File.Exists(Path.Combine(folder, "hold-feed"))) await Task.Delay(50, token);
+                }
+                if (file == "setup.exe") return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    { Content = new StreamContent(new SlowFile(Path.Combine(folder, file), folder)) };
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new StreamContent(File.OpenRead(Path.Combine(folder, file))) };
+        }
+    }
+    private sealed class SlowFile(string path, string folder) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+    {
+        private bool started;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (!started) { started = true; await File.WriteAllTextAsync(Path.Combine(folder, "transferring"), "", token); }
+            await Task.Delay(2, token);
+            return await base.ReadAsync(buffer, token);
         }
     }
 #else

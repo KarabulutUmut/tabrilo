@@ -66,7 +66,7 @@ internal sealed class JobResults : IDisposable
         window.Activate();
     }
 
-    public bool Owns(Window candidate) => ReferenceEquals(window, candidate);
+    public bool Owns(Window candidate) => ReferenceEquals(window, candidate) || ReferenceEquals(notice, candidate);
 
     public void Busy(System.Drawing.Point point) => Notify(System.Windows.Forms.Screen.FromPoint(point).WorkingArea,
         "Another operation is running. Finish it or cancel it before starting another.", "Jobs", Open);
