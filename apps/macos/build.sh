@@ -93,7 +93,7 @@ for lib in libuno_sal.dylib.3 libmergedlo.dylib; do
     install_name_tool -change "$upstream" "@executable_path/../Frameworks/$lib" "$cli"
 done
 codesign --force --sign - "$cli"
-cp packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
+cp packaging/licenses/LibreOffice-macos-sources.json packaging/licenses/LibreOffice-sources.json packaging/licenses/LibreOffice-external.json "$contents/Resources/licenses/"
 codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
 archive="$root/.tools/macos/libarchive"
 xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" apps/macos/Workers/ArchiveReader.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/TabriloArchiveReader"

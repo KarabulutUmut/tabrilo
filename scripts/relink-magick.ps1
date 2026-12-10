@@ -28,7 +28,7 @@ Checkout 'https://github.com/ImageMagick/ImageMagick.git' $info.imageMagickCommi
 $de265 = $info.delegateSources | Where-Object name -ceq 'de265'
 Checkout $de265.url $de265.revision "$work/de265"
 $null = New-Item -ItemType Directory -Force -Path "$engine/Configure"
-Copy-Item -LiteralPath "$cache/$($info.nativeVersion)-Configure.Release.x64.exe" -Destination "$engine/Configure"
+Copy-Item -LiteralPath "$cache/$($info.nativeVersion)-Configure.Release.x64.exe" -Destination "$engine/Configure/Configure.Release.x64.exe"
 [IO.Compression.ZipFile]::ExtractToDirectory("$cache/$($info.nativeVersion)-files.zip", "$engine/Configure")
 [IO.Compression.ZipFile]::ExtractToDirectory("$cache/$($info.nativeVersion)-windows-x64-static-noOpenMP-linked-runtime.zip", "$engine/Artifacts")
 # A version marker demonstrates that our replacement object actually enters the final linked DLL.

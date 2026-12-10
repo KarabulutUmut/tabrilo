@@ -20,8 +20,8 @@
       "license": "MPL-2.0 and engine component terms shipped in LibreOffice.bundle/Contents/Resources/LICENSE and NOTICE",
       "archiveURL": "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/mac/aarch64/LibreOffice_26.8.3.1_MacOS_aarch64.dmg",
       "signedBy": "C2839ECAD9408FBE9531C3E9F434A1EFAFEEAEA3",
-      "sourceCommit": "861effc5289d539f15c4c18d1ba8579ffd78728b",
-      "source": "packaging/licenses/LibreOffice-sources.json",
+      "sourceCommit": "082986e0cae7a351ff1aec9515dba3c453aec5c0",
+      "source": "packaging/licenses/LibreOffice-macos-sources.json",
       "required": true,
       "purpose": "Bundled offline DOCX and PPTX layout"
     },

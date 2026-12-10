@@ -41,6 +41,9 @@ else
     mounted=1
     codesign --verify --strict -R='anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7"' "$work/volume/LibreOffice.app"
     lipo "$work/volume/LibreOffice.app/Contents/MacOS/soffice" -verify_arch arm64
-    grep -qx 'buildid=861effc5289d539f15c4c18d1ba8579ffd78728b' "$work/volume/LibreOffice.app/Contents/Resources/versionrc"
+    revision=$(sed -nE 's/^buildid=([0-9a-f]{40})$/\1/p' "$work/volume/LibreOffice.app/Contents/Resources/versionrc")
+    expected=$(plutil -extract assets.office.sourceCommit raw -o - "$manifest")
+    printf 'Verified TDF arm64 code signature. Renderer source revision: %s\n' "$revision"
+    [ -n "$revision" ] && [ "$revision" = "$expected" ] || { echo "Renderer and source record disagree" >&2; exit 1; }
     ditto "$work/volume/LibreOffice.app" "$destination/LibreOffice.app"
 fi
