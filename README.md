@@ -77,8 +77,15 @@ from Save copy. Development builds show their version and commit in the title.
 
 ## Distribution and updates
 
+No public release is available. The proposed 0.3.0 downloads are a Windows x64 Setup
+(Windows 10 build 19041+, about 622 MB) and an Apple Silicon ZIP (macOS 15+, about 320 MB).
+Open Windows Setup as your user. On Mac expand the ZIP and move Tabrilo.app to ~/Applications.
+The first production-configured installation will be manual on both platforms.
+
 The Windows installer stages each version under the current user's Programs
 folder. Settings and history live in LocalAppData outside that folder.
+A healthy upgrade retains one verified previous version. The installer leaves unrecognized contents for inspection.
+After quitting Tabrilo, use the retained executable for temporary recovery. Use the Start shortcut to return to the active build.
 Rerun the identical installer to repair missing files. Setup rejects conflicting bits at the same version.
 Install the newer full Setup explicitly over legacy Core or Office. There is one shortcut and one uninstall entry.
 The internal Office compatibility identifier is preserved in signed updates. Legacy Core requires a manual transition.
@@ -90,6 +97,10 @@ Material dispositions in `packaging/materials.json`, publisher signing and produ
 Run `.\scripts\restore-office-materials.ps1 -External` for the pinned LibreOffice source and external build inputs.
 Use `.\scripts\inspect-office-materials.ps1 -OfficeDirectory $officeDirectory` on the payload's `tools/office` folder
 to reconcile its files with the upstream MSI and index the bundled license sections.
+Run `./scripts/restore-mac-office-materials.ps1` and `./scripts/restore-codec-materials.ps1` to stage the pinned source archives.
+Run `./scripts/restore-mac-native-materials.ps1` for the pinned Mac libraries, updater source, redirect header and patches.
+From the manual Windows CI workflow, select the coordinated option to build both native packages and collect the unpublished preview.
+The candidate-preview artifact contains checksums, both feed previews and the candidate manifest. Production signing remains disabled.
 On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the HEIC delegate and verifies a decode.
 
 ## macOS build

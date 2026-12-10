@@ -2,7 +2,7 @@
 
 ## Mission and boundaries
 
-Windows functionality is owner-accepted. Complete native macOS functionality from the merged baseline.
+Preserve previously accepted Windows functionality. The current Windows appearance still needs owner acceptance.
 Preserve the Tabrilo identity, acquired drag ownership and wheel geometry. The owner approved the native Mac glass interface.
 Ship one owner-facing package per platform and architecture with bundled offline Word and PowerPoint rendering.
 Use the accepted Mac appearance for Windows. Verify WPF material and Explorer interaction on a native desktop.

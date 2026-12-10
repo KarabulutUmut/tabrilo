@@ -39,7 +39,6 @@ packaging/                  # installer definitions and platform packaging input
 .github/workflows/          # low-privilege Windows validation and C# CodeQL
 ```
 
-The six root narrative files are enough. Do not create a docs tree for duplicated plans or run logs.
 Legal LICENSE, THIRD_PARTY_NOTICES.txt, upstream license files, and machine-readable configuration are separate requirements.
 Ignore build output, dependency caches, temporary exports, local settings, keys, diagnostics, and large test artifacts.
 Commit small necessary original icons/fixtures; do not commit downloaded runtimes or opaque generated app packages.
@@ -72,7 +71,6 @@ Inspect primary documentation and exact license terms before implementation; pin
 Record purpose, platform/architecture, source, version, license, notices, redistribution obligations, and known capability limits.
 Prefer maintained permissive/native dependencies; do not silently choose paid SDKs or AGPL/GPL application obligations.
 Assess transitive/native codec terms too; do not assume a wrapper's license covers bundled binaries or patent questions.
-Potential processing choices are libraries behind adapters, not permission to rewrite parsers.
 PDF manipulation/rendering, HEIC/WebP support, QR decoding, RAR, and metadata inspection need explicit acceptance fixtures.
 Windows uses qpdf 12.4.3 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
 and MIT-licensed PDFsharp 6.2.4 for image PDFs. PDFsharp 6.5.0 required licensing at runtime.
@@ -143,8 +141,10 @@ Keep the app functional without the developer SDK or ad hoc dependencies inherit
 The Windows installer is per-user with no routine elevation, supports upgrades/uninstall, and keeps data outside installation.
 Each version registers its own SHA-256 receipt for its component selection, directory names and file digests.
 Setup checks staged content before publication and can repair missing entries from an identical package.
+Setup runs the staged self-check, registers the new version and keeps one receipt-verified predecessor.
+Pruning requires a registered uninstaller hash and an unchanged, unlinked tree with no extra entries. An interruption leaves evidence.
 Uninstall retains modified and unrelated files. Multiple receiptless legacy versions require manual reconciliation.
-Test interrupted/failed upgrades and recovery; do not invent a separate custom update cryptosystem or advertise untested rollback.
+The Office child suppresses Python bytecode writes into its installation. Owner preferences and exports live outside version folders.
 
 ## Update trust and release pipeline
 

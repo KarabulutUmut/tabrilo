@@ -12,6 +12,9 @@ The Mac review includes the glass wheel and an opaque accessibility treatment wi
 Each platform presents one Tabrilo app with offline Word and PowerPoint conversion available on first use.
 All declared file operations must work offline after normal installation; no accounts or developer runtimes for end users.
 Only opted-in update checks/downloads and explicitly confirmed external links may use the network.
+File jobs and the wheel remain usable during a Windows update check or transfer. Each has its own cancellation.
+Ask for install consent on idle, visible Home after work completes. Preserve unsaved edits and check again before Setup.
+A successful healthy Windows upgrade keeps one verified predecessor. Leave unverifiable or changed versions for inspection.
 
 ## Exclusions
 
