@@ -7,7 +7,7 @@ function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [b
         }
     }
     foreach ($id in 'microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64') {
-        $versions[$id] = '10.0.15'
+        $versions[$id] = '10.0.16'
     }
     foreach ($id in ($versions.Keys | Sort-Object)) {
         $version = $versions[$id]

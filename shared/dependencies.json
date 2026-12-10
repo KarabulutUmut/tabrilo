@@ -17,9 +17,9 @@
       "license": "MIT"
     },
     "qpdf": {
-      "version": "12.4.2",
-      "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2-msvc64.zip",
-      "sha256": "db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d",
+      "version": "12.4.3",
+      "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-msvc64.zip",
+      "sha256": "ca71e0cf021ba87613d791ac4c5ce735c10b6e21aee3ed1dae40a87f48cb7e30",
       "purpose": "PDF full rewrite, structure inspection and optimization",
       "license": "Apache-2.0 with bundled native notices and Microsoft runtime terms"
     },
@@ -31,10 +31,10 @@
       "license": "zlib and component licenses in COPYING"
     },
     "sdk": {
-      "version": "10.0.404",
-      "runtime": "10.0.15",
-      "url": "https://dotnetcli.blob.core.windows.net/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
-      "sha512": "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee",
+      "version": "10.0.405",
+      "runtime": "10.0.16",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip",
+      "sha512": "0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca4aedbf888f5039d60d75e9a547e330e03e3f73a567a06c519fb09237c282",
       "purpose": "Native .NET and WPF build and self-contained runtime",
       "license": "Bundled SDK and runtime license and notices"
     }

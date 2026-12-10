@@ -8,6 +8,8 @@ $TabriloProjects = @{
 $TabriloSdk = (Get-Content (Join-Path $TabriloRoot 'global.json') -Raw | ConvertFrom-Json).sdk.version
 
 function Get-TabriloDotnet {
+    $versioned = Join-Path $TabriloRoot ".tools/dotnet-$TabriloSdk/dotnet.exe"
+    if (Test-Path -LiteralPath $versioned) { return $versioned }
     $local = Join-Path $TabriloRoot '.tools/dotnet/dotnet.exe'
     if (Test-Path -LiteralPath $local) { return $local }
     $dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue

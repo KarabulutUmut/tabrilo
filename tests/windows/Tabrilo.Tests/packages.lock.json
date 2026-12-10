@@ -92,7 +92,7 @@
           "BouncyCastle.Cryptography": "[2.7.0, 2.7.0]",
           "Microsoft.WindowsAppSDK.InteractiveExperiences": "[2.7.0, 2.7.0]",
           "NetSparkleUpdater.SparkleUpdater": "[3.1.0, 3.1.0]",
-          "Tabrilo.Processing": "[0.2.6, )"
+          "Tabrilo.Processing": "[0.2.7, )"
         }
       },
       "tabrilo.core": {
@@ -106,7 +106,7 @@
           "SharpCompress": "[0.50.12, 0.50.12]",
           "System.IO.Hashing": "[11.0.0, 11.0.0]",
           "System.Security.Cryptography.Pkcs": "[11.0.0, 11.0.0]",
-          "Tabrilo.Core": "[0.2.6, )",
+          "Tabrilo.Core": "[0.2.7, )",
           "Vortice.Direct3D11": "[3.8.3, 3.8.3]",
           "ZXing.Net": "[0.16.11, 0.16.11]"
         }

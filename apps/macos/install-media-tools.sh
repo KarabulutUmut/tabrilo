@@ -19,12 +19,12 @@ fetch() {
 }
 webp=libwebp-1.6.0-mac-arm64
 fetch "$cache/webp/$webp.tar.gz" "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/$webp.tar.gz" bc6bf84cc70f3f8574fba797d1e4a7dea4feebe9fa4be919f202413ea2b3b8f2
-fetch "$cache/qpdf/qpdf.zip" https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2-bin-macos-arm64.zip 62e46987a30ea167cbc530ccb22690aec3d8c812ed09979a941bcee92e504b79
+fetch "$cache/qpdf/qpdf-12.4.3.zip" https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-macos-arm64.zip 037bd95c5ebce1fea87ee4da7e4c03a0fa1dd3aba048965e0fd666280154f7bb
 stage=$(mktemp -d "$cache/media.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 tar -xzf "$cache/webp/$webp.tar.gz" -C "$stage" "$webp/lib/libwebp.a" "$webp/lib/libsharpyuv.a" "$webp/include/webp"
 xcrun swiftc -target arm64-apple-macosx15.0 -O -import-objc-header "$stage/$webp/include/webp/encode.h" -Xcc "-I$stage/$webp/include" "$root/apps/macos/MediaHelpers/EncodeWebP.swift" "$stage/$webp/lib/libwebp.a" "$stage/$webp/lib/libsharpyuv.a" -o "$bundle/Contents/Helpers/TabriloWebP"
-unzip -q "$cache/qpdf/qpdf.zip" -d "$stage/qpdf"
+unzip -q "$cache/qpdf/qpdf-12.4.3.zip" -d "$stage/qpdf"
 mkdir -p "$bundle/Contents/Helpers/qpdf/bin" "$bundle/Contents/Helpers/qpdf/lib"
 cp "$stage/qpdf/bin/qpdf" "$bundle/Contents/Helpers/qpdf/bin/"
 cp -P "$stage/qpdf/lib/"* "$bundle/Contents/Helpers/qpdf/lib/"

@@ -42,9 +42,9 @@
       "purpose": "Still WebP encoding"
     },
     "qpdf": {
-      "version": "12.4.2",
-      "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2-bin-macos-arm64.zip",
-      "sha256": "62e46987a30ea167cbc530ccb22690aec3d8c812ed09979a941bcee92e504b79",
+      "version": "12.4.3",
+      "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-macos-arm64.zip",
+      "sha256": "037bd95c5ebce1fea87ee4da7e4c03a0fa1dd3aba048965e0fd666280154f7bb",
       "license": "Apache-2.0 and bundled component terms",
       "purpose": "PDF structure inspection and full rewriting"
     }

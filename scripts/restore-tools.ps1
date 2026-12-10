@@ -37,7 +37,7 @@ try {
     $tools = Join-Path $TabriloRoot '.tools'
     $null = New-Item -ItemType Directory -Path $tools -Force
     $pins = (Get-Content (Join-Path $TabriloRoot 'shared/dependencies.json') -Raw | ConvertFrom-Json).assets
-    Expand-VerifiedAsset $pins.qpdf.url $pins.qpdf.sha256 (Join-Path $tools 'qpdf.zip') (Join-Path $tools 'qpdf')
+    Expand-VerifiedAsset $pins.qpdf.url $pins.qpdf.sha256 (Join-Path $tools "qpdf-$($pins.qpdf.version).zip") (Join-Path $tools "qpdf-$($pins.qpdf.version)")
     if ($Validation) {
         Expand-VerifiedAsset $pins.actionlint.url $pins.actionlint.sha256 (Join-Path $tools 'actionlint.zip') (Join-Path $tools 'actionlint')
     }

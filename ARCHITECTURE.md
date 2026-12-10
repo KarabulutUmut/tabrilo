@@ -74,7 +74,7 @@ Prefer maintained permissive/native dependencies; do not silently choose paid SD
 Assess transitive/native codec terms too; do not assume a wrapper's license covers bundled binaries or patent questions.
 Potential processing choices are libraries behind adapters, not permission to rewrite parsers.
 PDF manipulation/rendering, HEIC/WebP support, QR decoding, RAR, and metadata inspection need explicit acceptance fixtures.
-Windows uses qpdf 12.4.2 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
+Windows uses qpdf 12.4.3 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
 and MIT-licensed PDFsharp 6.2.4 for image PDFs. PDFsharp 6.5.0 required licensing at runtime.
 Magick.NET runs with a raster coder allowlist and denies external delegates.
 The bundled native codecs' LGPL redistribution requirements remain a release dependency.

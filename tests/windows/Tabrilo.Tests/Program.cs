@@ -30,7 +30,7 @@ if (args is ["--folder-transfer", var volumeRoot])
     await FolderTransfer.CancelAsync(evidence, volumeRoot);
     return 0;
 }
-var qpdf = Path.Combine(repository, ".tools", "qpdf", "qpdf-12.4.2-msvc64", "bin", "qpdf.exe");
+var qpdf = Path.Combine(repository, ".tools", "qpdf-12.4.3", "qpdf-12.4.3-msvc64", "bin", "qpdf.exe");
 if (args is ["--update-trust"])
 {
     await UpdateTrust();
