@@ -7,7 +7,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      image-runtime:
+        patterns: ["Magick.NET*"]
+      archive-runtime:
+        patterns: ["SharpCompress"]
       nuget-minor-patch:
+        exclude-patterns: ["PDFsharp", "Magick.NET*", "SharpCompress"]
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: "/"

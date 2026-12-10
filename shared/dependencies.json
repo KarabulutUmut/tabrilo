@@ -70,7 +70,7 @@
     },
     {
       "id": "SharpCompress",
-      "version": "0.50.9",
+      "version": "0.50.12",
       "license": "MIT",
       "purpose": "RAR decode",
       "source": "https://github.com/adamhathcock/sharpcompress"

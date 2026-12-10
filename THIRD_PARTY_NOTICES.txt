@@ -12,7 +12,7 @@ The native bundle includes LGPL components. Review corresponding source and
 relinking requirements before redistribution outside local development.
 
 PDFsharp 6.2.4, copyright empira Software GmbH, MIT. It includes the public-domain
-BigGustave PNG reader. SharpCompress 0.50.9, copyright Adam Hathcock, MIT.
+BigGustave PNG reader. SharpCompress 0.50.12, copyright Adam Hathcock, MIT.
 ZXing.Net 0.16.11 and ZXing are licensed under Apache-2.0.
 NetSparkleUpdater 3.1.0, MIT, uses Chaos.NaCl. See the upstream NaCl license.
 BouncyCastle.Cryptography 2.7.0, copyright 2000-2026 The Legion of the Bouncy
