@@ -82,6 +82,36 @@ foreach ($v in '1.0.2','1.0.3','1.0.4') {
     $rows += @{version=$v;recovery=$keep;held='1.0.0';bytes=(Get-ChildItem $install -Recurse -File | Measure-Object Length -Sum).Sum}
 }
 $rows | ConvertTo-Json | Set-Content "$work/retention.json"
+# Re-run the same registered pruning decision on one synthetic surplus tree, changing
+# only the reason it is ineligible. A held file must never partially retire the tree.
+$helper="$work/version-1.0.4/PayloadReceipt.exe"
+Remove-Item -LiteralPath "$v1/keep.txt"
+$target="$v1/label.txt"
+$original=[IO.File]::ReadAllBytes($target)
+$sentinel=(New-Item -ItemType Directory "$work/outside").FullName
+[IO.File]::WriteAllText("$sentinel/sentinel","external")
+foreach($reason in 'altered','incomplete','linked','locked') {
+    $lock=$null
+    try {
+        switch($reason){
+            altered {[IO.File]::WriteAllText($target,'altered')}
+            incomplete {Remove-Item -LiteralPath $target}
+            linked {$null=New-Item -ItemType Junction -Path "$v1/foreign" -Target $sentinel}
+            locked {$lock=[IO.File]::Open($target,'Open','Read','None')}
+        }
+        & $helper retain $kind '1.0.4' '1.0.3'
+        Require ($LASTEXITCODE -eq 0 -and (Test-Path "$v1/Tabrilo.exe") -and
+            (Get-ItemPropertyValue "HKCU:/Software/$kind" RetentionReport) -like '*inspection 1') "Lost $reason surplus."
+        Require ((Get-Content "$sentinel/sentinel") -eq 'external') 'Linked target was changed.'
+        if($reason -eq 'altered'){Require ((Get-Content $target) -ceq 'altered') 'Changed file was overwritten.'}
+        if($reason -eq 'incomplete'){Require (!(Test-Path $target)) 'Missing file was silently restored.'}
+    } finally {
+        if($lock){$lock.Dispose()}
+        if($reason -eq 'linked'){[IO.Directory]::Delete("$v1/foreign")}
+        if($reason -in 'altered','incomplete'){[IO.File]::WriteAllBytes($target,$original)}
+    }
+}
+[IO.File]::WriteAllText("$v1/keep.txt", 'unrelated')
 RunSetup "$install/versions/1.0.4/Uninstall.exe"
 Require (!(Test-Path "$v1/tools/office/sample") -and !(Test-Path "$v1/Tabrilo.exe") -and !(Test-Path $v2) -and
     (Get-Content "$v1/keep.txt") -eq 'unrelated') 'Uninstall did not respect version ownership.'

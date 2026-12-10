@@ -78,15 +78,14 @@ public partial class App : Application
         try
         {
             using var updates = Updates.OpenIsolated(directory);
+            InstallerReceipt.Recover(Path.Combine(directory, "Updates"));
             var available = await updates.CheckAsync(default) ?? throw new InvalidDataException("Expected an upgrade.");
-            var setup = await updates.DownloadAsync(available, directory, default);
-            try
+            using (var setup = await updates.DownloadAsync(available, directory, default))
             {
                 using var install = await updates.StartInstallerAsync(available, setup, default, unattendedTest: true);
                 await install.WaitForExitAsync();
                 Shutdown(install.ExitCode);
             }
-            finally { File.Delete(setup); }
         }
         catch (Exception error)
         {

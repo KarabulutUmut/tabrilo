@@ -17,6 +17,19 @@ internal static class InstalledUpdateUi
         start.ArgumentList.Add(feed);
         start.ArgumentList.Add(source);
         using var old = Process.Start(start) ?? throw new IOException("Could not start the installed review window.");
+        var hosted = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
+        async Task Held(string phase)
+        {
+            if (!hosted) return;
+            var psi = new ProcessStartInfo("pwsh") {UseShellExecute=false,CreateNoWindow=true};
+            foreach(var a in new[]{"-NoProfile","-STA","-File",Path.GetFullPath("scripts/test-update-held.ps1"),
+                "-AppPid",old.Id.ToString(),"-Work",evidence,"-Phase",phase}) psi.ArgumentList.Add(a);
+            using var driver=Process.Start(psi)!;
+            using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            try { await driver.WaitForExitAsync(deadline.Token); }
+            finally { if(!driver.HasExited){driver.Kill(true);await driver.WaitForExitAsync();} }
+            File.WriteAllText(Path.Combine(evidence,"held-"+phase+".result"),driver.ExitCode.ToString());
+        }
         long peakPrivate = 0;
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
         async Task Wait(Func<bool> done)
@@ -42,6 +55,7 @@ internal static class InstalledUpdateUi
             ((InvokePattern)button!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         }
         await Wait(() => File.Exists(Path.Combine(feed,"checking")));
+        await Held("checking");
         await Invoke("Home","Actions wheel · Ctrl+Shift+Space");
         await Invoke("Tabrilo actions","JPG");
         await Wait(() => Directory.GetFiles(evidence,"overlap*.jpg").Length == 1);
@@ -55,6 +69,7 @@ internal static class InstalledUpdateUi
         await Invoke("Home","Check for updates…");
         await Wait(() => File.Exists(Path.Combine(feed,"checking")));
         await Invoke("Home","Home");
+        if(hosted) File.WriteAllText(Path.Combine(feed,"hold-overlap"),"");
         File.Delete(Path.Combine(feed,"hold-feed"));
         Console.WriteLine("Cancelled the stalled update independently and retried from Settings.");
         foreach (var title in new[] { "Signed update", "Install update" })
@@ -78,6 +93,7 @@ internal static class InstalledUpdateUi
                 if (title == "Signed update")
                 {
                     await Wait(() => File.Exists(Path.Combine(feed,"transferring")));
+                    try { await Held("transferring"); } finally { File.Delete(Path.Combine(feed,"hold-overlap")); }
                     await Invoke("Home","PNG");
                     await Wait(() => Directory.GetFiles(evidence,"overlap*.png").Length == 1);
                     if (File.Exists(upgraded) || !originalHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(source))))

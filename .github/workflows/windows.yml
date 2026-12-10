@@ -42,7 +42,7 @@ jobs:
         if: always()
         with:
           name: full-retention
-          path: artifacts/tests/retention-*/measurements.json
+          path: artifacts/tests/retention-*/*.json
           retention-days: 7
           if-no-files-found: error
   relink:
@@ -101,6 +101,21 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ('${{ matrix.old }}' -eq '${{ matrix.new }}') { $env:TABRILO_TEST_UPDATE_UI = '1' }
           ./scripts/rehearse-update.ps1 -OldFlavor '${{ matrix.old }}' -NewFlavor '${{ matrix.new }}'
+      - name: Check both actual Explorer cancellations during the installed update
+        if: matrix.old == matrix.new && !cancelled()
+        shell: pwsh
+        run: |
+          foreach($phase in 'checking','transferring') {
+            $r=@(Get-ChildItem artifacts/tests -Recurse -Filter "held-$phase.result")
+            if($r.Count -ne 1 -or (Get-Content $r[0].FullName) -cne '0'){throw "No passing native Explorer receipt during $phase."}
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && matrix.old == matrix.new
+        with:
+          name: isolated-download-measurements
+          path: artifacts/tests/*/interruptions.json
+          retention-days: 7
+          if-no-files-found: warn
   test:
     name: Windows build and processing tests
     runs-on: windows-2025

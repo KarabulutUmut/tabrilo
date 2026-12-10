@@ -95,7 +95,14 @@ internal sealed class Updates : IDisposable
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
         {
             if (!started) { started = true; await File.WriteAllTextAsync(Path.Combine(folder, "transferring"), "", token); }
-            await Task.Delay(2, token);
+            if (File.Exists(Path.Combine(folder, "interruption-matrix")))
+            {
+                if (Position >= 1024 * 1024)
+                    while (File.Exists(Path.Combine(folder, "hold-transfer"))) await Task.Delay(50, token);
+            }
+            else await Task.Delay(2, token);
+            if (Position >= 1024 * 1024)
+                while (File.Exists(Path.Combine(folder, "hold-overlap"))) await Task.Delay(50, token);
             return await base.ReadAsync(buffer, token);
         }
     }
@@ -183,39 +190,42 @@ internal sealed class Updates : IDisposable
         return Convert.TryFromBase64String(signature, decoded, out var size) && size == decoded.Length;
     }
 
-    public async Task<string> DownloadAsync(UpdateCandidate candidate, string root, CancellationToken token)
+    public async Task<InstallerDownload> DownloadAsync(UpdateCandidate candidate, string root, CancellationToken token)
     {
         if (!IsCompatible(candidate)) throw new InvalidDataException("The update is incompatible with this installation.");
         var directory = Path.Combine(root, "Updates");
+        using var parentPin = new Tabrilo.Processing.DirectoryPin(Path.GetDirectoryName(Path.GetFullPath(root)) ?? root);
+        Directory.CreateDirectory(root);
+        using var rootPin = new Tabrilo.Processing.DirectoryPin(root);
         Directory.CreateDirectory(directory);
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < 4 * candidate.Length + (256L << 20))
             throw new IOException("Free disk space for the installer and its staged payload, then retry.");
-        var path = Path.Combine(directory, $"Tabrilo-setup-{Guid.NewGuid():N}.exe");
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);
         time.CancelAfter(TimeSpan.FromSeconds(Limits.OverallSeconds));
+        var download = new InstallerDownload(directory);
         try
         {
-            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536,
-                             FileOptions.Asynchronous))
+            await using (var file = download.OpenWriter())
                 await Download(candidate.Installer, file, MaximumInstaller, candidate.Length, time.Token, installerRedirectOrigin);
             time.Token.ThrowIfCancellationRequested();
-            await Task.Run(() => ValidateInstaller(candidate, path), time.Token);
+            download.Seal();
+            await Task.Run(() => ValidateInstaller(candidate, download), time.Token);
             time.Token.ThrowIfCancellationRequested();
-            return path;
+            return download;
         }
-        catch { File.Delete(path); throw; }
+        catch { download.Dispose(); throw; }
     }
 
-    public Task<Process> StartInstallerAsync(UpdateCandidate candidate, string path, CancellationToken token, bool unattendedTest = false)
-        => Task.Run(() => StartInstaller(candidate, path, token, unattendedTest), token);
+    public Task<Process> StartInstallerAsync(UpdateCandidate candidate, InstallerDownload download, CancellationToken token, bool unattendedTest = false)
+        => Task.Run(() => StartInstaller(candidate, download, token, unattendedTest), token);
 
-    private Process StartInstaller(UpdateCandidate candidate, string path, CancellationToken token, bool unattendedTest)
+    private Process StartInstaller(UpdateCandidate candidate, InstallerDownload download, CancellationToken token, bool unattendedTest)
     {
         // Deny write/delete through process creation and validate again immediately before execution.
-        using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        ValidateInstaller(candidate, path);
+        download.PrepareLaunch(candidate);
+        ValidateInstaller(candidate, download);
         token.ThrowIfCancellationRequested();
-        var start = new ProcessStartInfo(path) { UseShellExecute = false };
+        var start = new ProcessStartInfo(download.Path) { UseShellExecute = false };
         if (unattendedTest)
         {
             if (channel.Channel != "isolated-test") throw new InvalidOperationException("An isolated test channel is required.");
@@ -224,14 +234,15 @@ internal sealed class Updates : IDisposable
         return Process.Start(start) ?? throw new IOException("Windows could not start the installer.");
     }
 
-    private void ValidateInstaller(UpdateCandidate candidate, string path)
+    private void ValidateInstaller(UpdateCandidate candidate, InstallerDownload download)
     {
-        using var contents = File.OpenRead(path);
+        var contents = download.Contents;
+        contents.Position = 0;
         if (!IsCompatible(candidate) || contents.Length != candidate.Length ||
             !Convert.ToHexString(SHA256.HashData(contents)).Equals(candidate.Sha256, StringComparison.OrdinalIgnoreCase) ||
             !VerifyInstallerSignature(contents, candidate.Signature))
             throw new InvalidDataException("The installer failed strict signature verification.");
-        var product = FileVersionInfo.GetVersionInfo(path);
+        var product = FileVersionInfo.GetVersionInfo(download.Path);
         var version = new Version(product.ProductMajorPart, product.ProductMinorPart,
             product.ProductBuildPart, product.ProductPrivatePart);
         var expected = new Version(candidate.Version.Major, candidate.Version.Minor,

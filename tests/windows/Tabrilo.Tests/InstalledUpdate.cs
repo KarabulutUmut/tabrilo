@@ -67,7 +67,11 @@ internal static class InstalledUpdate
             }
             await Exercise(false);
             File.Copy(newInstaller, setup, true);
-            if (exerciseUi) await InstalledUpdateUi.Run(original, upgraded, workingFeed);
+            if (exerciseUi)
+            {
+                await InterruptedUpdateUi.Run(original, Settings, workingFeed);
+                await InstalledUpdateUi.Run(original, upgraded, workingFeed);
+            }
             else await Exercise(true);
             File.Delete(setup);
 

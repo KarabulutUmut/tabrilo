@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private Preferences preferences;
     private CancellationTokenSource? updateRequest;
     private bool installingUpdate;
+    private string? cacheNotice;
     private Wheel? wheel;
     private string page = "home";
     private bool quitting;
@@ -55,19 +56,34 @@ public partial class MainWindow : Window
             IsShortcut, SetBusy, status => state.Status = status, RecordOutputs);
         desktop = new(this, Quit, operations.ShowResults);
         desktop.Tray(preferences.UseTray);
-        drag = new(() => quitting ? [] : preferences.ModeKeys, (point, mode) =>
+        drag = new(() => quitting || installingUpdate ? [] : preferences.ModeKeys, (point, mode) =>
         {
             if (wheel is { IsEnding: true } ending) ending.Close();
             if (wheel is { } existing) existing.Switch(mode);
             else OpenWheel([], point, mode: mode);
         }, (escaped, point) => wheel?.EndGesture(escaped, point));
         Title = App.BuildName;
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
             if (App.InputPaths.Length != 0) Add(App.InputPaths);
             else Render();
             if (Updates.Configured)
             {
+                try
+                {
+                    var inspect = await Task.Run(() =>
+                    {
+                        var folder = Path.Combine(DataRoot, "Updates");
+                        if (InstallerReceipt.Recover(folder) > 0) return true;
+                        if (!Directory.Exists(folder)) return false;
+                        using var pin = new Tabrilo.Processing.DirectoryPin(folder);
+                        return Directory.EnumerateFileSystemEntries(folder).Any();
+                    });
+                    if (inspect) cacheNotice = "Updates contains in-use or unrecognized files. They were left untouched.";
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { cacheNotice = "Could not inspect the previous update download."; }
+                if (page == "settings") Render();
                 updateTimer.Interval = TimeSpan.FromMinutes(1);
                 updateTimer.Tick += (_, _) => CheckWhenIdle();
                 updateTimer.Start();
@@ -425,6 +441,7 @@ public partial class MainWindow : Window
         var tray = Controls.Checkbox(panel, "Keep Tabrilo in the notification area when the window closes", preferences.UseTray);
         var startup = Controls.Checkbox(panel, "Launch at sign-in", preferences.StartAtLogin);
         Controls.Heading(panel, "Updates and about", 16);
+        if (cacheNotice != null) panel.Children.Add(Controls.Text(cacheNotice, 13, true));
         panel.Children.Add(Controls.Text("Last wheel material: " + Wheel.LastMaterial, 12, true));
         panel.Children.Add(Controls.Text(App.BuildName + " · " +
             (Updates.Configured ? App.Metadata("Channel") + " · Windows x64" : "Update channel is unconfigured."), secondary: true));
@@ -522,10 +539,13 @@ public partial class MainWindow : Window
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             { state.UpdateStatus = "Update declined."; return; }
             state.UpdateStatus = "Downloading and verifying update…";
-            var installer = await updates.DownloadAsync(available, DataRoot, cancellation.Token);
-            try
+            await using (var installer = await updates.DownloadAsync(available, DataRoot, cancellation.Token))
             {
                 state.UpdateStatus = "Verified download. Waiting for Home to be idle.";
+#if ISOLATED_ACCEPTANCE
+                if (Updates.IsolatedFolder is { } fixture && File.Exists(Path.Combine(fixture,"interruption-matrix")))
+                    File.WriteAllText(Path.Combine(fixture,"verified-download"),"");
+#endif
                 await WaitForUpdateConsent(automatic, cancellation.Token);
                 if (MessageBox.Show(this, $"Install Tabrilo {available.Version} and close this window?", "Install update",
                         MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -544,7 +564,6 @@ public partial class MainWindow : Window
                 restart.ArgumentList.Add("--resume-update");
                 using var nextProcess = System.Diagnostics.Process.Start(restart);
             }
-            finally { File.Delete(installer); }
             installingUpdate = false;
             Quit();
         }

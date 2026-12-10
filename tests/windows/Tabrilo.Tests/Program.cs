@@ -31,8 +31,20 @@ if (args is ["--folder-transfer", var volumeRoot])
     return 0;
 }
 var qpdf = Path.Combine(repository, ".tools", "qpdf-12.4.3", "qpdf-12.4.3-msvc64", "bin", "qpdf.exe");
+if (args is ["--installed-layout", var renderer])
+{
+    await OfficeLayouts(renderer);
+    Console.WriteLine($"Two pages decoded per installed renderer fixture, unchanged input hashes. Evidence {evidence}");
+    return 0;
+}
+if (args is ["--cache-holder", var cacheRoot, var keyName])
+{
+    InstallerCacheTests.Hold(cacheRoot,keyName);
+    return 0;
+}
 if (args is ["--update-trust"])
 {
+    await InstallerCacheTests.Run(evidence);
     await UpdateTrust();
     return 0;
 }
@@ -73,6 +85,7 @@ var checks = new (string Name, Func<Task> Run)[]
     ("Office passive links and blocked resources", () => OfficeLinks.CheckPackages(repository)),
     ("Wheel modes and PDF navigation", ThreeWheel),
     ("PDF conservative and lossy compression", PdfCompress),
+    ("Installer file ownership across process exit", () => InstallerCacheTests.Run(evidence)),
     ("Ed25519 update checks and interruption", UpdateTrust)
 };
 var failures = 0;
