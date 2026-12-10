@@ -10,6 +10,17 @@ on:
 permissions:
   contents: read
 jobs:
+  offline:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test release and audit gates with offline fixtures
+        run: |
+          /usr/bin/python3 -I tests/maintenance/test_audit.py
+          /usr/bin/python3 -I tests/maintenance/test_release.py
   compile:
     if: github.event_name != 'schedule'
     runs-on: macos-15
@@ -57,7 +68,6 @@ jobs:
       - name: Test audit failure handling
         run: |
           python3 -I tests/maintenance/test_audit.py
-          python3 -I tests/maintenance/test_release.py
       - name: Compare native pins with upstream stable releases
         env:
           GITHUB_TOKEN: ${{ github.token }}

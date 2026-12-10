@@ -68,13 +68,27 @@ def main(read=fetch):
             status = str(error) if str(error).startswith("HTTP ") else "unavailable or invalid metadata"
         rows.append(dict(component=name, pinned=pin, upstream=version, status=status, endpoint=url))
 
-    for name, repo in [("sparkle", "sparkle-project/Sparkle"), ("archive", "libarchive/libarchive"), ("qpdf", "qpdf/qpdf")]:
-        compare(name, mac[name]["version"], API + repo + "/releases/latest",
+    for label, pin, repo in [("sparkle", mac["sparkle"], "sparkle-project/Sparkle"),
+                            ("archive", mac["archive"], "libarchive/libarchive"),
+                            ("macos-qpdf", mac["qpdf"], "qpdf/qpdf"), ("windows-qpdf", win["qpdf"], "qpdf/qpdf")]:
+        compare(label, pin["version"], API + repo + "/releases/latest",
                 lambda data: json.loads(data)["tag_name"].removeprefix("v"))
     compare("webp", mac["webp"]["version"], "https://chromium.googlesource.com/webm/libwebp/+refs/tags?format=JSON",
             lambda data: newest(v[1:] for v in json.loads(data.split("\n", 1)[1]) if v.startswith("v") and RELEASE.fullmatch(v[1:])))
-    compare("office", win["office"]["version"], "https://download.documentfoundation.org/libreoffice/stable/",
-            lambda data: newest(re.findall(r'href="([0-9]+\.[0-9]+\.[0-9]+)/"', data)))
+    for label, pin in [("windows-office", win["office"]), ("macos-office", mac["office"])]:
+        # Mac has a separate rebuild revision. Compare its public release series, then its actual bytes below.
+        compare(label, ".".join(pin["version"].split(".")[:3]), "https://download.documentfoundation.org/libreoffice/stable/",
+                lambda data: newest(re.findall(r'href="([0-9]+\.[0-9]+\.[0-9]+)/"', data)))
+        import xml.etree.ElementTree as ET
+        url = pin["url"] + ".meta4"
+        try:
+            doc = ET.fromstring(read(url))
+            entry, = [f for f in doc.findall("{*}file") if f.get("name") == pin["url"].rsplit("/", 1)[1]]
+            upstream, = [h.text.lower() for h in entry.findall("{*}hash") if h.get("type") == "sha-256"]
+            status = "current" if upstream == pin["sha256"].lower() else "review upstream change"
+        except (ValueError, KeyError, AttributeError, ET.ParseError) as error:
+            upstream, status = None, str(error) if str(error).startswith("HTTP ") else "unavailable or invalid metadata"
+        rows.append(dict(component=label+"-bytes", pinned=pin["sha256"], upstream=upstream, status=status, endpoint=url))
     dotnet = "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json"
     for name in ("sdk", "runtime"):
         compare("windows-" + name, win["sdk"]["version" if name == "sdk" else "runtime"], dotnet,

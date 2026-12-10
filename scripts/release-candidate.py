@@ -49,6 +49,8 @@ def inspect(platform, receipt, commit):
         require((data["platform"], data["architecture"], data["edition"], data["renderer"], data["channel"], data["minimumOS"]) ==
                 ("macos", "arm64", "core", "bundled", "review", "15.0"), "wrong Mac identity")
         require(data["archive"] == name, "wrong inspected archive")
+        require(data.get("publisherMode") == "ad-hoc" and re.fullmatch("[a-f0-9]{40}", data.get("cdhash","")),
+                "unsupported recorded Mac signature")
         source, version, build, size = data["source"], data["version"], data["build"], data["archiveBytes"]
         require(str(build).isdigit() and int(build) > 0, "invalid Sparkle build")
     require((source, version) == (commit, ver), "cross-platform source or version drift")

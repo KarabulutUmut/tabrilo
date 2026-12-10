@@ -33,7 +33,7 @@ jobs:
           TABRILO_APPROVED_MANIFEST_SHA256: ${{ vars.TABRILO_APPROVED_MANIFEST_SHA256 }}
         run: |
           set -euo pipefail
-          python3 -I scripts/validate-draft.py approved-input "$GITHUB_SHA"
+          /usr/bin/python3 -I scripts/validate-draft.py approved-input "$GITHUB_SHA"
           version="$(jq -er .version shared/contracts/release.json)"
           tag="v$version"
           # Require a separately authorized tag pointing to the exact reviewed source.

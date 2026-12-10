@@ -69,7 +69,9 @@ try {
             [Array]::Clear($pfx)
             $env:TABRILO_WINDOWS_SIGN_PFX_PASSWORD = $null
         }
-        if (!$certificate.HasPrivateKey) { throw 'The Windows publisher certificate has no signing key.' }
+        $certHash=$certificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+        if (!$certificate.HasPrivateKey -or $config.publisherCertificateSHA256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+            $certHash -ne $config.publisherCertificateSHA256) { throw 'The signer differs from the approved Windows publisher certificate.' }
         $promotion = (New-Item -ItemType Directory -Force -Path "$TabriloRoot/artifacts/promotion/$ApprovedCommit").FullName
         $destination = Join-Path $promotion ("signed-$Version-$($package.flavor)-" + [guid]::NewGuid().ToString('N'))
         $stage = New-Item -ItemType Directory -Path "$destination.partial"
@@ -81,6 +83,11 @@ try {
             TimestampServer = $env:TABRILO_WINDOWS_TIMESTAMP_SERVER }
         $result = Set-AuthenticodeSignature @options
         if ($result.Status -ne 'Valid' -or !$result.TimeStamperCertificate) { throw 'Authenticode signing or timestamp validation failed.' }
+        $actual=Get-AuthenticodeSignature -LiteralPath $setup.FullName
+        if ($actual.Status -ne 'Valid' -or !$actual.TimeStamperCertificate -or
+            $actual.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $certHash) {
+            throw 'Final Setup failed native publisher verification.'
+        }
         $setup.Refresh()
         $signature = [Convert]::ToBase64String([Chaos.NaCl.Ed25519]::Sign([IO.File]::ReadAllBytes($setup.FullName), $expanded))
         $validator = [NetSparkleUpdater.SignatureVerifiers.Ed25519Checker]::new(
