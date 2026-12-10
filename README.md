@@ -101,6 +101,11 @@ Run `./scripts/restore-mac-office-materials.ps1` and `./scripts/restore-codec-ma
 Run `./scripts/restore-mac-native-materials.ps1` for the pinned Mac libraries, updater source, redirect header and patches.
 From the manual Windows CI workflow, select the coordinated option to build both native packages and collect the unpublished preview.
 The candidate-preview artifact contains checksums, both feed previews and the candidate manifest. Production signing remains disabled.
+The native rehearsal receipts also record signatures made with temporary test keys. These cannot promote a preview.
+On the release verification host, use Python 3.11+ with cryptography for the offline Ed25519 checks.
+Run `python -I tests/maintenance/test_release.py` and `python -I tests/maintenance/test_audit.py` without network access.
+Review NSIS against its official release, compiler and stub licenses. Review actionlint against the upstream release and checksum.
+Update the native pins, restore the verified tools, then exercise the fixture installer and workflow linter before accepting either bump.
 On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the HEIC delegate and verifies a decode.
 
 ## macOS build

@@ -156,7 +156,6 @@ The embedded capability contract bounds a download to 1 GiB, connection to 30 se
 Startup and daily checks share one opt-in. Manual and automatic checks require download/install consent and idle installation.
 Full Setup retains the Office identifier. Legacy Core requires a newer manual installer. Only isolated builds can use local fixture feeds.
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
-Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
 Mac promotion validates the canonical receipt, nested signatures and prior executable, then exchanges ~/Applications/Tabrilo.app on the same volume.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
@@ -164,15 +163,17 @@ The sandboxed background worker verifies its sealed LibreOffice.bundle before la
 The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
 After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
 A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
-WPF uses the shared artwork and tints over a clipped, nonactivating Windows App SDK acrylic island where supported. The OLE shields remain separate.
 
-PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
 Windows PR CI builds and inspects a full unsigned installer. Stable delivery pins the Pages feed, versioned GitHub asset and one repository storage hop.
 Public preparation requires a protected draft workflow on an approved commit, one signed asset per platform, and a download-back verification of each asset and installed update.
 The Windows helper signs and timestamps locally. Production automation, feeds and keys await separate approval.
+Windows pins the cache directory and gives each transfer a kernel delete-on-close handle through verification and consent.
+For Setup launch it records the file ID, size and digest in HKCU, then exchanges the delete handle for a read lock.
+Recovery exclusively opens the recorded regular file, verifies its identity and hash and deletes by handle. Ambiguous files remain.
+Unsigned package previews carry no production authority. Seal final signed native outputs with their signed verification records
+and bound upgrade/export receipts. Protected draft validation independently checks the feeds, package signatures and approved manifest digest.
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
 Never run untrusted contributor code in a privileged pull_request_target/signing job. Do not attach secrets to ordinary CI artifacts.
-Dependabot checks the root solution and central NuGet versions, plus workflows.
 Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their
 pinned origins, digests and license terms in the dependency inventory.
 

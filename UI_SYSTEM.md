@@ -1,7 +1,7 @@
 # Tabrilo UI system
 
-Windows functionality is owner-accepted. Use the shared identity, geometry and native controls on Mac.
-The owner approved glass on macOS. STATUS.md identifies the reviewed builds and physical desktop evidence.
+The owner accepted the installed Windows 0.2.8 readability build and native Mac glass appearance.
+Preserve caption surfaces, highlights, type, blur, wheel geometry, speed and gestures. STATUS.md separates appearance from functional checks.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
 ## Visual identity

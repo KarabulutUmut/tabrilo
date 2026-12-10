@@ -8,6 +8,7 @@ Identity: Tabrilo. Tagline: **Your files. Ready to share.**
 An independent, local desktop toolkit for images, PDFs, and safe archive extraction.
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
 Owner-accepted Windows 0.2.0 is the functional baseline. The Mac milestone includes Finder and installed package acceptance.
+The owner accepted both native appearances, including the corrected installed Windows 0.2.8. Preserve them.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
 Each platform presents one Tabrilo app with offline Word and PowerPoint conversion available on first use.
 All declared file operations must work offline after normal installation; no accounts or developer runtimes for end users.
