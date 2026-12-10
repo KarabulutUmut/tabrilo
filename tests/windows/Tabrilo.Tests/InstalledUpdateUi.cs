@@ -27,10 +27,14 @@ internal static class InstalledUpdateUi
             new PropertyCondition(AutomationElement.NameProperty,name));
         async Task Invoke(string window, string name)
         {
+            Console.WriteLine($"Waiting for {window} / {name}.");
             AutomationElement? button = null;
             await Wait(() => {
-                var parent = window == "Home" ? old.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(old.MainWindowHandle)
-                    : AutomationElement.RootElement.FindFirst(TreeScope.Children, Named(window));
+                old.Refresh();
+                var home = old.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(old.MainWindowHandle);
+                var parent = window == "Home" ? home :
+                    home?.FindFirst(TreeScope.Descendants, Named(window)) ??
+                    AutomationElement.RootElement.FindFirst(TreeScope.Children, Named(window));
                 button = parent?.FindFirst(TreeScope.Descendants, new AndCondition(Named(name),
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
                 return button?.Current.IsEnabled == true;

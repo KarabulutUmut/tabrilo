@@ -56,5 +56,33 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"purpose"): check(release["sha"](manifest))
 
 
+    def test_approved_bytes_and_changed_package(self):
+        import base64
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            materials={"windows-x64":{"office":["a"]},"macos-arm64":{"core":["b"]},
+                       "components":{"a":{"status":"approved"},"b":{"status":"approved"}}}
+            key=base64.b64encode(bytes(range(32))).decode()
+            config={"windows":{"publicKey":key,"feed":"https://karabulutumut.github.io/tabrilo/updates/windows-x64.xml",
+                "installerOrigin":"https://github.com","installerRedirectOrigin":"https://release-assets.githubusercontent.com"},
+                "macos":{"publicKey":key,"publisherMode":"ad-hoc"}}
+            files=[f"Tabrilo-{v}-win-x64-Setup.exe",f"Tabrilo-{v}-macos-arm64.zip","windows-x64.xml",
+                   "windows-x64.xml.signature","macos-arm64.xml","release-notes.txt"]
+            for name in files: (folder/name).write_bytes(("fixture "+name).encode())
+            checks=["publisher","timestamp","feedSignature","installerSignature","installedUpgrade","offlineExports",
+                    "nestedSignatures","vendorEngine","archiveSignature","zipRoundTrip"]
+            for os,asset in zip(("windows","macos"),files[:2]):
+                name=os+"-verification.json"
+                (folder/name).write_text(json.dumps(dict(source=commit,version=v,assetSHA256=draft["digest"](folder/asset),
+                      channel="stable",checks=dict.fromkeys(checks,True))))
+                files.append(name)
+            m=folder/"signed-candidate.json"
+            m.write_text(json.dumps(dict(purpose="signed-draft",source=commit,version=v,sha256={n:draft["digest"](folder/n) for n in files})))
+            check=lambda: draft["check"](folder,commit,draft["digest"](m),materials,v,config)
+            self.assertEqual(check(),files[:2])
+            (folder/files[0]).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"changed candidate bytes"):check()
+
+
 if __name__=="__main__":
     unittest.main()
