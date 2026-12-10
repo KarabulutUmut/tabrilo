@@ -56,7 +56,7 @@
     },
     {
       "id": "Magick.NET-Q8-x64",
-      "version": "15.1.0",
+      "version": "15.1.2",
       "license": "Apache-2.0 wrapper; native component licenses in package Notice.txt including LGPL",
       "purpose": "Raster codecs, transforms and color",
       "source": "https://github.com/dlemstra/Magick.NET"

@@ -8,17 +8,17 @@
     "nuget": { "inventory": "licenses/components.json", "digests": "NuGet SHA-512 content hashes", "status": "recorded" },
     "runtime": { "origin": "Microsoft .NET and WindowsDesktop x64 runtime packs", "version": "10.0.15", "inventory": "licenses/components.json", "status": "recorded" },
     "windows-app-sdk": {
-      "version": "2.7.0", "status": "recorded", "inventory": "licenses/components.json",
+      "version": "2.7.0", "status": "blocked", "inventory": "licenses/components.json",
       "terms": "Microsoft Windows App SDK license section 3",
       "notices": ["licenses/microsoft.windowsappsdk.interactiveexperiences-license.txt", "licenses/microsoft.windowsappsdk.base-license.txt"],
       "required": "Review the NuGet-deployed x64 runtime inventory and complete distribution terms before promotion."
     },
     "magick-native": {
-      "binary": "Magick.Native-Q8-x64.dll", "version": "Magick.NET 15.1.0",
+      "binary": "Magick.Native-Q8-x64.dll", "version": "Magick.NET 15.1.2",
       "inventory": "licenses/components.json", "notices": "licenses/magick.net-q8-x64-Notice.txt",
       "status": "blocked",
       "sourceManifest": "licenses/Upstream/Magick-Native-sources.json",
-      "required": "The signed DLL matches all PE sections of vendor build 2026.1101.825. Supply matching delegate source/link inputs and demonstrate a replacement build with the pinned static Q8 x64 configuration and VS 2026 toolchain."
+      "required": "The signed DLL matches all PE sections of vendor build 2026.1207.1204. Supply matching delegate source/link inputs and demonstrate a replacement build with the pinned static Q8 x64 configuration and VS 2026 toolchain."
     },
     "qpdf-runtime": {
       "version": "12.4.2-msvc64", "inventory": "licenses/components.json", "notices": "licenses/Upstream/qpdf-NOTICE.txt",

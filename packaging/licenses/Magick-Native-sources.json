@@ -1,33 +1,33 @@
 {
-  "wrapper": "15.1.0",
-  "nativeVersion": "2026.1101.825",
-  "commit": "ce236bfba506817317517c3d6113b5566ecd03cd",
-  "build": "https://github.com/dlemstra/Magick.Native/blob/ce236bfba506817317517c3d6113b5566ecd03cd/build/windows/build.cmd",
-  "vendorZip": "https://github.com/dlemstra/Magick.Native/releases/download/2026.1101.825/windows-Q8-x64.zip",
-  "zipSha256": "5A029D28F47717D8AED04B3FDC58D26F4B748063DDF83F95425B116DDF1064F8",
-  "vendorDllSha256": "AE75079397C8F5678B76C6247FD39DDD7103D25FB41C8B269B67A69732C07191",
-  "packagedDllSha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "wrapper": "15.1.2",
+  "nativeVersion": "2026.1207.1204",
+  "commit": "98779fb8702a8e7d34bb9da1b9c511b9b5e97166",
+  "build": "https://github.com/dlemstra/Magick.Native/blob/98779fb8702a8e7d34bb9da1b9c511b9b5e97166/build/windows/build.cmd",
+  "vendorZip": "https://github.com/dlemstra/Magick.Native/releases/download/2026.1207.1204/windows-Q8-x64.zip",
+  "zipSha256": "C1B8F76780FBC1C998A6D5FDF124A78532D6479DCFCF42EF78305A1829C16BBC",
+  "vendorDllSha256": "425E6B7869FEC82F48B735D27D66CCDFC1374E14861C42A558C9688246448979",
+  "packagedDllSha256": "4D22CDB51272FCB2156AD4476FE871EB6FB0B93BCFC67C8534D0940D4E7689AE",
   "signer": "CN=ImageMagick Studio LLC, O=ImageMagick Studio LLC, L=Landenberg, S=Pennsylvania, C=US",
   "identicalSections": [
     {
       "name": ".text",
-      "bytes": 17427456,
-      "sha256": "DA908DC8A8D0EDB1009F1FF70912FCE4A0FA20DE69C23B2941D8652055A7FA8B"
+      "bytes": 17810944,
+      "sha256": "04A7888F6FE337FB21269A1D0A8AEEDA5607E52DFE0B25BA2A0BD09DE9340DBE"
     },
     {
       "name": ".rdata",
-      "bytes": 6099456,
-      "sha256": "17D5A42873FEF8607FD3BAAAB41EFD549469552C02A6B93121AD86F1C0673BB9"
+      "bytes": 5955584,
+      "sha256": "2BDC269B1300A0D4B5464A3718E5DCE8BBBFB018C235915107D8B093054DA706"
     },
     {
       "name": ".data",
-      "bytes": 445952,
-      "sha256": "A00CF0F350CEDF988E3A09045593AC4E1B82623CD41342B62DAC846F482022C5"
+      "bytes": 443392,
+      "sha256": "C41BD43C4E9CAC7D792DBF78FFFA4222BA48E01AA74C397D1DCFF3ACCA82CA7F"
     },
     {
       "name": ".pdata",
-      "bytes": 639488,
-      "sha256": "71CB75AB5BAB0A2D36AA903FEB861627185FCB2C2F5D234D6923124822C3D514"
+      "bytes": 649216,
+      "sha256": "DCAB79BE894FDE32D56A5173F7A6D83B5B75B9B8C3AEA1A1F68A295C0B687D4D"
     },
     {
       "name": ".fptable",
@@ -42,18 +42,18 @@
     {
       "name": ".rsrc",
       "bytes": 232448,
-      "sha256": "51531AE6FF9763A47897AA0F8E16FFA3B5DF978680FC687959EC4CBB89B8630D"
+      "sha256": "7349D0AFFDE1B4B3BD17B49A9C4EC9C14AF30E40306DDC18FC6E1AA41AEB9BDA"
     },
     {
       "name": ".reloc",
-      "bytes": 67584,
-      "sha256": "7185A62F5C0DFD5622B54A0AB23486C473DECC750CC668EC9E2268B36EDE7E39"
+      "bytes": 64512,
+      "sha256": "25D2BB8F7AADF623576DCDB464DC57D93BDEAB03BCBBE7BCA02106AF84D9D1C9"
     }
   ],
   "relinkGate": "Verify recipients can obtain the source and link inputs and run scripts/relink-magick.ps1 with Visual Studio 2026 C++ x64.",
-  "imageMagickCommit": "5d1bcc55f2c83bc2ff802118b7369756610f3ad4",
-  "dependenciesCommit": "8889f5cd9f0e0c1937a89350d95078d28a647a41",
-  "configureVersion": "2026.10.31.1239",
+  "imageMagickCommit": "7f2697b5372ddd9ee47a8ee9ddedfa996090b07f",
+  "dependenciesCommit": "5f59e23e0040366394e38a568be219c561e8bacf",
+  "configureVersion": "2026.12.06.1514",
   "configuration": [
     "Release",
     "Q8",
@@ -64,25 +64,25 @@
   "inputs": [
     {
       "name": "windows-x64-static-noOpenMP-linked-runtime.zip",
-      "url": "https://github.com/ImageMagick/Dependencies/releases/download/2026.10.31.2057/windows-x64-static-noOpenMP-linked-runtime.zip",
-      "sha256": "b3a19fed12d8eee09f8e6ce8037ab08d44b8f1723b0f3bcf11e284024ab1aa8a"
+      "url": "https://github.com/ImageMagick/Dependencies/releases/download/2026.12.05.2320/windows-x64-static-noOpenMP-linked-runtime.zip",
+      "sha256": "31e1023357eb3deabb6d56a488c5246e921a7c57c26eaf119fcc14e78eaba0c0"
     },
     {
       "name": "Configure.Release.x64.exe",
-      "url": "https://github.com/ImageMagick/Configure/releases/download/2026.10.31.1239/Configure.Release.x64.exe",
-      "sha256": "30efdd7e625579bd86b6faa000417839f63590017a9a44c4a8e679a1883d0e1e"
+      "url": "https://github.com/ImageMagick/Configure/releases/download/2026.12.06.1514/Configure.Release.x64.exe",
+      "sha256": "3b2d0847abfb05b63aa584bade095e7d0983c595cadb602c9bd26dbac0d970d3"
     },
     {
       "name": "files.zip",
-      "url": "https://github.com/ImageMagick/Configure/releases/download/2026.10.31.1239/files.zip",
-      "sha256": "fb561eb62105272f2aec0671c7206eea4788df0f069c21436214773dbf06c302"
+      "url": "https://github.com/ImageMagick/Configure/releases/download/2026.12.06.1514/files.zip",
+      "sha256": "18f9ec6cbf5f55785096efe96274b2a1348f7c3f0c85ffaded8fede37d51d6ea"
     }
   ],
   "delegateSources": [
     {
       "name": "aom",
       "url": "https://github.com/ImageMagick/aom",
-      "revision": "949b2083094619a8cf6491938d47e6c4804ed108"
+      "revision": "ba117e742558a0565672ab9fc675e78789070ba6"
     },
     {
       "name": "brotli",
@@ -102,12 +102,12 @@
     {
       "name": "exr",
       "url": "https://github.com/ImageMagick/exr",
-      "revision": "85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd"
+      "revision": "867a34b478227ff8d52aed47ee7dce933eb265d8"
     },
     {
       "name": "ffi",
       "url": "https://github.com/ImageMagick/ffi",
-      "revision": "91982d4ac97b179dd1fb878caef2ed2847bc38b6"
+      "revision": "662eeec64bf7ae658cee7a31f0b05d75c0b3c913"
     },
     {
       "name": "freetype",
@@ -117,7 +117,7 @@
     {
       "name": "glib",
       "url": "https://github.com/ImageMagick/glib",
-      "revision": "ea0118ca0d408473d320b21262a1cdc6ce3e5f40"
+      "revision": "a6e49289595163c1fad25af24f58e0fd6a05cc2c"
     },
     {
       "name": "heif",
@@ -137,17 +137,17 @@
     {
       "name": "jpeg-turbo",
       "url": "https://github.com/ImageMagick/jpeg-turbo",
-      "revision": "ea2dd9d26a47da90c87a3ab57f6ac7f85977be83"
+      "revision": "9d19b46aaa956004d6792d8a4780b47199befd88"
     },
     {
       "name": "jpeg-xl",
       "url": "https://github.com/ImageMagick/jpeg-xl",
-      "revision": "8503118ff13ab8b11680296900da3361d6703dc1"
+      "revision": "d00b49945f904423b987220b2b2db3f9bb5af825"
     },
     {
       "name": "lcms",
       "url": "https://github.com/ImageMagick/lcms",
-      "revision": "d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8"
+      "revision": "bd5d9d288646a9c8ba2d9fba965bb53f331b67bf"
     },
     {
       "name": "lqr",
@@ -162,7 +162,7 @@
     {
       "name": "openjph",
       "url": "https://github.com/ImageMagick/openjph",
-      "revision": "c1a1ffc1e3f90eb9397407f1f545a47e01390aef"
+      "revision": "6aa992bce2f4fbaa16bde4e5976ff2dfd70c43c5"
     },
     {
       "name": "png",
@@ -192,12 +192,12 @@
     {
       "name": "zlib",
       "url": "https://github.com/ImageMagick/zlib",
-      "revision": "e42706934e4e7564d960031ae62ff29d918ee06d"
+      "revision": "7ac4b95dcd62251e3a7d9e5e7118e54bb8e77677"
     },
     {
       "name": "zstd",
       "url": "https://github.com/ImageMagick/zstd",
-      "revision": "4d5752ffeca8defb48ad744274f4f76b2866d71d"
+      "revision": "294aecc30cb5e97efd5736adc77d13927c7ef67e"
     },
     {
       "name": "cairo",
@@ -222,12 +222,12 @@
     {
       "name": "harfbuzz",
       "url": "https://github.com/ImageMagick/harfbuzz",
-      "revision": "c77409b255cbce3e39210681dfad9ba93eadbcbe"
+      "revision": "684e9ed7c0bb8f31b18721e6e974dad990b42c6c"
     },
     {
       "name": "lzma",
       "url": "https://github.com/ImageMagick/lzma",
-      "revision": "131e9a49425f51b8dd8710c57fbaa527baed3989"
+      "revision": "68bc9245a921422c7000be4d2fa8f1b949773efc"
     },
     {
       "name": "openh264",
@@ -252,7 +252,7 @@
     {
       "name": "rsvg",
       "url": "https://github.com/ImageMagick/rsvg",
-      "revision": "7415a6765db7554ba6f0f1b3dcb0877f36ff581b"
+      "revision": "227ecf724e7b972efab84cf654aae23c981bc548"
     },
     {
       "name": "zip",
@@ -268,6 +268,26 @@
       "name": "jpeg-turbo-16",
       "url": "https://github.com/ImageMagick/jpeg-turbo-16",
       "revision": "1048733eff5403a3a3610155b457ec54a548a1af"
+    },
+    {
+      "name": "fftw",
+      "url": "https://github.com/ImageMagick/fftw",
+      "revision": "6d33fb83ae4f2014834b1f506b444916e9a19ef7"
+    },
+    {
+      "name": "flif",
+      "url": "https://github.com/ImageMagick/flif",
+      "revision": "2f4c78d6c88025de551d461a9981be2004b36beb"
+    },
+    {
+      "name": "jbig",
+      "url": "https://github.com/ImageMagick/jbig",
+      "revision": "c431166292d1590280b30a8edefee4d36c7a6219"
+    },
+    {
+      "name": "fontconfig",
+      "url": "https://github.com/ImageMagick/fontconfig",
+      "revision": "3625ade71143eab617de9fb595ab5c8452684cc1"
     }
   ]
 }

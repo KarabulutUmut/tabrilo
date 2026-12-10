@@ -4,11 +4,11 @@
     "net10.0-windows10.0.19041": {
       "Magick.NET-Q8-x64": {
         "type": "Direct",
-        "requested": "[15.1.0, 15.1.0]",
-        "resolved": "15.1.0",
-        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "requested": "[15.1.2, 15.1.2]",
+        "resolved": "15.1.2",
+        "contentHash": "c9LyDNPF+POaqUp3DWl0ZrSHMKVnmJTVzCmXL/NCA2eDi7eXXnc2TLIvtoxeMZnQdARNAUAh9kvCyBEx0Fhakg==",
         "dependencies": {
-          "Magick.NET.Core": "15.1.0"
+          "Magick.NET.Core": "15.1.2"
         }
       },
       "PDFsharp": {
@@ -60,8 +60,8 @@
       },
       "Magick.NET.Core": {
         "type": "Transitive",
-        "resolved": "15.1.0",
-        "contentHash": "WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg=="
+        "resolved": "15.1.2",
+        "contentHash": "M22/jgdjaHrV4Msda2fv3VHs1WPT1zfSzYtBSd2QBBJR37ovaK+pOEb0WDD3ouKfnaKR7ZyxsTbgbAJ07ARzBA=="
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
@@ -125,11 +125,11 @@
     "net10.0-windows10.0.19041/win-x64": {
       "Magick.NET-Q8-x64": {
         "type": "Direct",
-        "requested": "[15.1.0, 15.1.0]",
-        "resolved": "15.1.0",
-        "contentHash": "Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+        "requested": "[15.1.2, 15.1.2]",
+        "resolved": "15.1.2",
+        "contentHash": "c9LyDNPF+POaqUp3DWl0ZrSHMKVnmJTVzCmXL/NCA2eDi7eXXnc2TLIvtoxeMZnQdARNAUAh9kvCyBEx0Fhakg==",
         "dependencies": {
-          "Magick.NET.Core": "15.1.0"
+          "Magick.NET.Core": "15.1.2"
         }
       },
       "System.Security.Cryptography.Pkcs": {
