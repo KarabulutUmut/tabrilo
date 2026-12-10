@@ -126,22 +126,25 @@ internal sealed class Wheel : Window
         }
         else
         {
-            Loaded += (_, _) => { ScheduleBackdrop(); slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus(); };
+            Loaded += (_, _) => { AttachBackdrop(); slots.FirstOrDefault(slot => slot.Button.IsEnabled)?.Button.Focus(); };
             canvas.MouseLeftButtonUp += (_, args) => { if (args.OriginalSource == canvas) Close(); };
         }
         Rebuild();
     }
 
-    private void ScheduleBackdrop() => Dispatcher.BeginInvoke(() =>
+    private void AttachBackdrop()
     {
-        if (closed || released) return;
-        backdrop = WheelBackdrop.TryShow(new WindowInteropHelper(this).Handle, Theme.Dark);
+        if (closed || released || backdrop != null) return;
+        backdrop = WheelBackdrop.TryShow(new WindowInteropHelper(this).Handle, Theme.Dark, out var reason);
+        LastMaterial = reason;
         System.Windows.Automation.AutomationProperties.SetHelpText(this, backdrop == null ? "Solid wheel" : "System acrylic wheel");
         if (backdrop == null) return;
         disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha);
         disk.Stroke = Rim;
         foreach (var slot in slots) Paint(slot, slot.Button.IsKeyboardFocused || slot == hovered);
-    }, DispatcherPriority.Background);
+    }
+
+    internal static string LastMaterial { get; private set; } = "No wheel opened in this session";
 
     private Slot? hovered;
     private void Rebuild()
@@ -260,7 +263,7 @@ internal sealed class Wheel : Window
                 files = received;
                 CoverExternalTargets();
                 if (closed) return;
-                ScheduleBackdrop();
+                AttachBackdrop();
                 Rebuild();
             }
             dragState = DragState.Acquired;

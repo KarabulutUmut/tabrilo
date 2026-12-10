@@ -30,36 +30,45 @@ internal sealed class WheelBackdrop : IDisposable
         });
     }
 
-    internal static WheelBackdrop? TryShow(IntPtr foreground, bool dark)
+    internal static WheelBackdrop? TryShow(IntPtr foreground, bool dark, out string reason)
     {
-        if (SystemParameters.HighContrast || !new global::Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled ||
-            !GetWindowRect(foreground, out var area) || area.Right <= area.Left || area.Bottom <= area.Top) return null;
-        using var settings = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        if (Equals(settings?.GetValue("EnableTransparency"), 0)) return null;
+        reason = "High contrast";
         WheelBackdrop? result = null;
         var shown = false;
         try
         {
+            if (SystemParameters.HighContrast) return null;
+            reason = "Windows transparency disabled";
+            using var settings = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (Equals(settings?.GetValue("EnableTransparency"), 0)) return null;
+            reason = "Windows advanced effects disabled";
+            if (!new global::Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled) return null;
+            reason = "Desktop acrylic unsupported";
             if (!DesktopAcrylicController.IsSupported()) return null;
+            reason = "Wheel rectangle unavailable";
+            if (!GetWindowRect(foreground, out var area) || area.Right <= area.Left || area.Bottom <= area.Top) return null;
+            reason = "Initializing composition island";
             if (DispatcherQueue.GetForCurrentThread() == null)
                 dispatcher = DispatcherQueueController.CreateOnCurrentThread();
             compositor ??= new Compositor();
             result = new WheelBackdrop(area);
-            shown = result.Attach(foreground, area, dark);
+            shown = result.Attach(foreground, area, dark, out reason);
             return shown ? result : null;
         }
-        catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or DllNotFoundException)
-        { return null; }
+        catch (Exception e) when (e is COMException or InvalidOperationException or NotSupportedException or DllNotFoundException or UnauthorizedAccessException or TypeInitializationException)
+        { reason = $"{reason} ({e.GetType().Name}, 0x{e.HResult:X8})"; return null; }
         finally { if (!shown) result?.Dispose(); }
     }
 
-    private bool Attach(IntPtr foreground, Rect area, bool dark)
+    private bool Attach(IntPtr foreground, Rect area, bool dark, out string reason)
     {
+        reason = "Clipping the native circle failed";
         var width = area.Right - area.Left;
         var height = area.Bottom - area.Top;
         var region = CreateEllipticRgn(1, 1, width - 1, height - 1);
         if (region == IntPtr.Zero) return false;
         if (SetWindowRgn(host.Handle, region, false) == 0) { DeleteObject(region); return false; }
+        reason = "Connecting the composition island failed";
         island = ContentIsland.Create(compositor!.CreateContainerVisual());
         bridge = DesktopChildSiteBridge.Create(compositor, Microsoft.UI.Win32Interop.GetWindowIdFromWindow(host.Handle));
         bridge.Connect(island);
@@ -68,8 +77,16 @@ internal sealed class WheelBackdrop : IDisposable
         acrylic = new DesktopAcrylicController();
         acrylic.SetSystemBackdropConfiguration(new SystemBackdropConfiguration { IsInputActive = true,
             Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light });
+        acrylic.TintColor = dark ? global::Windows.UI.Color.FromArgb(255, 25, 35, 45)
+            : global::Windows.UI.Color.FromArgb(255, 247, 248, 250);
+        acrylic.TintOpacity = (float)(1 - Theme.Material.BackdropAlpha);
+        acrylic.LuminosityOpacity = dark ? .26f : .22f;
+        reason = "Native backdrop target refused";
         if (!acrylic.AddSystemBackdropTarget(island)) return false;
-        return SetWindowPos(host.Handle, foreground, area.Left, area.Top, width, height, 0x0050);
+        reason = "Native material positioning failed";
+        if (!SetWindowPos(host.Handle, foreground, area.Left, area.Top, width, height, 0x0050)) return false;
+        reason = "Desktop acrylic attached";
+        return true;
     }
 
     public void Dispose()

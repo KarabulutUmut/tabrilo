@@ -90,6 +90,8 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 }
             });
             var expectSolid = SystemParameters.HighContrast || Environment.GetEnvironmentVariable("TABRILO_EXPECT_SOLID") == "1";
+            var expectGlass = Environment.GetEnvironmentVariable("TABRILO_EXPECT_GLASS") == "1";
+            if (expectSolid && expectGlass) throw new InvalidOperationException("Conflicting material requirements.");
             var treatments = new HashSet<string>();
             var timings = new List<double>();
             var displayDpi = new Dictionary<string, uint>();
@@ -110,7 +112,8 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 timings.Add(clock.Elapsed.TotalMilliseconds);
                 var treatment = System.Windows.Automation.AutomationProperties.GetHelpText(wheel);
-                if (treatment is not ("System acrylic wheel" or "Solid wheel") || expectSolid && treatment != "Solid wheel")
+                if (treatment is not ("System acrylic wheel" or "Solid wheel") || expectSolid && treatment != "Solid wheel" ||
+                    expectGlass && treatment != "System acrylic wheel")
                     throw new InvalidOperationException("Wheel did not honor the effective material setting.");
                 treatments.Add(treatment);
                 if (Keyboard.FocusedElement is not Button) throw new InvalidOperationException("No focused wheel action.");

@@ -11,7 +11,7 @@ internal static class Theme
 {
     internal static double TextScale { get; private set; } = 1;
 
-    internal sealed record WheelMaterial(double DiskAlpha, double SectorAlpha, double SelectedAlpha, double RimAlpha,
+    internal sealed record WheelMaterial(double BackdropAlpha, double DiskAlpha, double SectorAlpha, double SelectedAlpha, double RimAlpha,
         double IconSize, double LabelSize, double CenterSize, double FocusWidth);
     internal static WheelMaterial Material { get; private set; } = null!;
     internal static bool Dark { get; private set; }
