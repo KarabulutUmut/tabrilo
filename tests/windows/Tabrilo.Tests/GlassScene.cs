@@ -36,7 +36,7 @@ public sealed class GlassScene(string folder) : Application
             var mode = Enum.Parse(core.GetType("Tabrilo.Core.WheelMode", true)!, "Convert");
             var screen = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
             var center = new Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2);
-            foreach (var scene in new[] { "light", "dark", "color" })
+            foreach (var scene in new[] { "light", "dark", "color", "wallpaper" })
             {
                 applyTheme.Invoke(null, [scene == "dark" ? "Dark" : "Light", 1.0]);
                 var pane = new Canvas { Width = 480, Height = 480, Background = scene == "dark" ? Brushes.DimGray : Brushes.WhiteSmoke };
@@ -55,6 +55,14 @@ public sealed class GlassScene(string folder) : Application
                             Fill = scene == "dark" ? Brushes.LightSlateGray : Brushes.SlateGray };
                         Canvas.SetLeft(line, col * 40 + 4); Canvas.SetTop(line, row * 16 + 6); pane.Children.Add(line);
                     }
+                if (scene == "wallpaper")
+                {
+                    var path = Environment.GetEnvironmentVariable("TABRILO_TEST_PHOTO");
+                    if (string.IsNullOrEmpty(path)) continue;
+                    pane.Children.Clear();
+                    var photo = new System.Windows.Media.Imaging.BitmapImage(new Uri(Path.GetFullPath(path)));
+                    pane.Background = new ImageBrush(photo) { Stretch = Stretch.UniformToFill };
+                }
                 bg.Show();
                 var start = bg.PointFromScreen(new Point(center.X, center.Y));
                 bg.Left += start.X - 240; bg.Top += start.Y - 240;

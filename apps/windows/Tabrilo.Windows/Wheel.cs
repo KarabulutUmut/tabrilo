@@ -34,8 +34,8 @@ internal sealed class Wheel : Window
         tint.Freeze();
         return tints[(dark, alpha)] = tint;
     }
-    private Brush Segment => Face("Segment", "Surface", Theme.Material.SectorAlpha);
-    private Brush Selected => Face("Selected", "Accent", Theme.Material.SelectedAlpha);
+    private Brush Segment => Face("Segment", "Surface", Theme.Material.SectorAlpha * .5);
+    private Brush Selected => Face("Selected", "Accent", Math.Min(.18, Theme.Material.SelectedAlpha));
     private Brush Rim => Face("Muted", "Border", Theme.Material.RimAlpha);
     private Brush Mint => Theme.Dark ? Palette("Mint") : Resource("Accent");
     private static Brush Palette(string name) => (Brush)Application.Current.FindResource("Wheel" + name);
@@ -97,6 +97,7 @@ internal sealed class Wheel : Window
             Foreground = Resource("Text"), IsHitTestVisible = false };
         Canvas.SetLeft(fileCount, Center - 48);
         Canvas.SetTop(fileCount, Center + 3);
+        hint.Effect = fileCount.Effect = InkHalo();
         canvas.Children.Add(fileCount);
         canvas.Background = Brushes.Transparent;
         Content = new Viewbox { Child = canvas };
@@ -139,19 +140,36 @@ internal sealed class Wheel : Window
         LastMaterial = reason;
         System.Windows.Automation.AutomationProperties.SetHelpText(this, backdrop == null ? "Solid wheel" : "System acrylic wheel");
         if (backdrop == null) return;
-        disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha);
+        disk.Fill = Face("Disk", "Surface", Theme.Material.DiskAlpha * .4);
         disk.Stroke = Rim;
-        foreach (var slot in slots) Paint(slot, slot.Button.IsKeyboardFocused || slot == hovered);
+        foreach (var slot in slots) Paint(slot, slot == highlighted);
     }
 
     internal static string LastMaterial { get; private set; } = "No wheel opened in this session";
 
-    private Slot? hovered;
+    private Slot? highlighted;
+    private void Highlight(Slot? next)
+    {
+        if (next == highlighted) return;
+        var last = highlighted;
+        highlighted = next;
+        if (last != null) Paint(last, false);
+        if (next != null) Paint(next, true);
+    }
+
+    private static System.Windows.Media.Effects.DropShadowEffect? InkHalo()
+    {
+        if (SystemParameters.HighContrast) return null;
+        var effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3,
+            ShadowDepth = 0, Opacity = 1, Color = Theme.Dark ? Colors.Black : Colors.White };
+        effect.Freeze();
+        return effect;
+    }
     private void Rebuild()
     {
         foreach (var slot in slots) canvas.Children.Remove(slot.Button);
         slots.Clear();
-        hovered = null;
+        highlighted = null;
         var commands = WheelCatalog.Shared.For(mode, files, preferences.ShowWebP,
             Tabrilo.Processing.OfficeRenderer.Available);
         sectors = Math.Max(2, commands.Length);
@@ -191,6 +209,8 @@ internal sealed class Wheel : Window
         interior.Children.Add(shape);
         Canvas.SetLeft(symbol, midpoint.X - symbol.Width / 2);
         Canvas.SetTop(symbol, midpoint.Y - 8 - symbol.Height / 2);
+        symbol.Effect = InkHalo();
+        text.Effect = InkHalo();
         interior.Children.Add(symbol);
         Canvas.SetLeft(text, midpoint.X - text.Width / 2);
         Canvas.SetTop(text, midpoint.Y + 5);
@@ -201,16 +221,18 @@ internal sealed class Wheel : Window
         {
             Content = interior, Template = template, Width = Diameter, Height = Diameter,
             Background = null, Margin = new Thickness(0), Padding = new Thickness(0), IsEnabled = available,
-            IsHitTestVisible = !external, FocusVisualStyle = null, Opacity = available ? 1 : .49
+            IsHitTestVisible = !external, Focusable = !external, FocusVisualStyle = null, Opacity = available ? 1 : .49
         };
         System.Windows.Automation.AutomationProperties.SetName(button, Commands.All.First(item => item.Id == command).Label);
         button.Click += (_, _) => Choose(command);
         var slot = new Slot(index, command, button, shape, text, icon);
         Paint(slot, false);
-        button.MouseEnter += (_, _) => Paint(slot, true);
-        button.MouseLeave += (_, _) => Paint(slot, button.IsKeyboardFocused);
-        button.GotKeyboardFocus += (_, _) => Paint(slot, true);
-        button.LostKeyboardFocus += (_, _) => Paint(slot, button.IsMouseOver);
+        if (!external)
+        {
+            button.MouseEnter += (_, _) => button.Focus();
+            button.GotKeyboardFocus += (_, _) => Highlight(slot);
+            button.LostKeyboardFocus += (_, _) => { if (slot == highlighted) Highlight(null); };
+        }
         canvas.Children.Add(button);
         slots.Add(slot);
     }
@@ -220,7 +242,7 @@ internal sealed class Wheel : Window
         active &= slot.Button.IsEnabled;
         slot.Path.Fill = SystemParameters.HighContrast ? (active ? SystemColors.HighlightBrush : SystemColors.WindowBrush) : active ? Selected : Segment;
         slot.Label.Foreground = SystemParameters.HighContrast ? (active ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush) :
-            active ? Brushes.White : Resource("Text");
+            active && backdrop == null ? Brushes.White : Resource("Text");
         slot.Icon.Stroke = active || Theme.Dark || SystemParameters.HighContrast ? slot.Label.Foreground : Resource("Accent");
         slot.Path.Stroke = SystemParameters.HighContrast ? (active ? SystemColors.HighlightBrush : SystemColors.WindowTextBrush) : active ? Mint : Rim;
         slot.Path.StrokeThickness = active ? Theme.Material.FocusWidth : .65;
@@ -271,12 +293,7 @@ internal sealed class Wheel : Window
             Opacity = 1;
         }
         var slot = FindSlot(args.GetPosition(canvas));
-        if (slot != hovered)
-        {
-            if (hovered != null) Paint(hovered, false);
-            if (slot != null) Paint(slot, true);
-            hovered = slot;
-        }
+        Highlight(slot);
         if (dragState == DragState.Acquired && slot is not null && (args.AllowedEffects & DragDropEffects.Copy) != 0)
             args.Effects = DragDropEffects.Copy;
     }
@@ -320,8 +337,7 @@ internal sealed class Wheel : Window
     {
         if (dragState != DragState.Acquired) return;
         dragState = DragState.Outside;
-        if (hovered != null) Paint(hovered, false);
-        hovered = null;
+        Highlight(null);
         if (released) Cancel();
     }
 

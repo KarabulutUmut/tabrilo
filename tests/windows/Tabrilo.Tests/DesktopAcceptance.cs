@@ -117,6 +117,16 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                     throw new InvalidOperationException("Wheel did not honor the effective material setting.");
                 treatments.Add(treatment);
                 if (Keyboard.FocusedElement is not Button) throw new InvalidOperationException("No focused wheel action.");
+                var ring = (Canvas)((Viewbox)wheel.Content).Child;
+                var buttons = ring.Children.OfType<Button>().Where(b => b.IsEnabled).ToArray();
+                foreach (var b in buttons)
+                {
+                    if (!b.Focus()) throw new InvalidOperationException("Wheel sector did not acquire keyboard focus.");
+                    var paths = buttons.Select(item => ((Canvas)item.Content).Children.OfType<System.Windows.Shapes.Path>().Single()).ToArray();
+                    var selected = paths.Where(path => path.StrokeThickness > 1).ToArray();
+                    if (selected.Length != 1 || treatment == "System acrylic wheel" && selected[0].Fill.Opacity > .2)
+                        throw new InvalidOperationException("Wheel must show exactly one highlight and preserve the glass beneath it.");
+                }
                 if (i < 3) await Save(wheel, "wheel-" + mode);
                 wheel.Close();
             }

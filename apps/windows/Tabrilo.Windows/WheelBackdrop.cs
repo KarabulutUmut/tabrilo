@@ -79,8 +79,8 @@ internal sealed class WheelBackdrop : IDisposable
             Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light });
         acrylic.TintColor = dark ? global::Windows.UI.Color.FromArgb(255, 25, 35, 45)
             : global::Windows.UI.Color.FromArgb(255, 247, 248, 250);
-        acrylic.TintOpacity = (float)(1 - Theme.Material.BackdropAlpha);
-        acrylic.LuminosityOpacity = dark ? .26f : .22f;
+        acrylic.TintOpacity = (float)((1 - Theme.Material.BackdropAlpha) * .4);
+        acrylic.LuminosityOpacity = dark ? .14f : .10f;
         reason = "Native backdrop target refused";
         if (!acrylic.AddSystemBackdropTarget(island)) return false;
         reason = "Native material positioning failed";
