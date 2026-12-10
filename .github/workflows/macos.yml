@@ -54,5 +54,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test audit failure handling
+        run: python3 -I tests/maintenance/test_audit.py
       - name: Compare native pins with upstream stable releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: sh apps/macos/check-dependency-versions.sh

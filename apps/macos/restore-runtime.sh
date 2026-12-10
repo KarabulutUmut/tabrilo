@@ -40,7 +40,7 @@ else
     hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/volume" "$archive"
     mounted=1
     codesign --verify --strict -R='anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7"' "$work/volume/LibreOffice.app"
-    lipo -verify_arch arm64 "$work/volume/LibreOffice.app/Contents/MacOS/soffice"
+    lipo "$work/volume/LibreOffice.app/Contents/MacOS/soffice" -verify_arch arm64
     grep -qx 'buildid=861effc5289d539f15c4c18d1ba8579ffd78728b' "$work/volume/LibreOffice.app/Contents/Resources/versionrc"
     ditto "$work/volume/LibreOffice.app" "$destination/LibreOffice.app"
 fi
