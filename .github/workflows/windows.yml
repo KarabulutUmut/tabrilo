@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      coordinated:
+        description: Also build both platforms and join the inspected release receipts
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  rehearsal:
+    if: github.event_name == 'workflow_dispatch' && inputs.coordinated
+    uses: ./.github/workflows/prepare.yml
+  retention:
+    if: github.event_name == 'workflow_dispatch' && inputs.coordinated
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - shell: pwsh
+        run: |
+          ./scripts/restore-tools.ps1 -Office -Installer
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/test-full-retention.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: full-retention
+          path: artifacts/tests/retention-*/*.json
+          retention-days: 7
+          if-no-files-found: error
   relink:
     name: Rebuild native codec with replacement libde265
     if: github.event_name == 'workflow_dispatch'
@@ -43,9 +74,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { old: core, new: core }
           - { old: office, new: office }
-          - { old: office, new: core }
+          - { old: core, new: office }
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -67,11 +97,25 @@ jobs:
           if ($other) {
             $env:TABRILO_TEST_SECOND_VOLUME = New-Item -ItemType Directory -Path "$($other.DriveLetter):/Tabrilo-$env:GITHUB_RUN_ID" -Force
           }
-          if ('${{ matrix.old }}' -eq 'office' -or '${{ matrix.new }}' -eq 'office') {
-            $office = (Get-Content -Raw shared/dependencies.json | ConvertFrom-Json).assets.office
-            Invoke-WebRequest $office.url -OutFile ".tools/LibreOffice_$($office.version).msi"
-          }
+          ./scripts/restore-tools.ps1 -Office
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ('${{ matrix.old }}' -eq '${{ matrix.new }}') { $env:TABRILO_TEST_UPDATE_UI = '1' }
           ./scripts/rehearse-update.ps1 -OldFlavor '${{ matrix.old }}' -NewFlavor '${{ matrix.new }}'
+      - name: Check both actual Explorer cancellations during the installed update
+        if: matrix.old == matrix.new && !cancelled()
+        shell: pwsh
+        run: |
+          foreach($phase in 'checking','transferring') {
+            $r=@(Get-ChildItem artifacts/tests -Recurse -Filter "held-$phase.result")
+            if($r.Count -ne 1 -or (Get-Content $r[0].FullName) -cne '0'){throw "No passing native Explorer receipt during $phase."}
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && matrix.old == matrix.new
+        with:
+          name: isolated-download-measurements
+          path: artifacts/tests/*/interruptions.json
+          retention-days: 7
+          if-no-files-found: warn
   test:
     name: Windows build and processing tests
     runs-on: windows-2025
@@ -95,6 +139,9 @@ jobs:
         id: tests
         shell: pwsh
         run: ./scripts/test.ps1 -Configuration Release
+      - name: Reject an update before download on a small NTFS test image
+        shell: pwsh
+        run: ./scripts/test-update-space.ps1
       - name: Cancel an active native directory move between distinct volumes and retry
         shell: pwsh
         run: |
@@ -105,6 +152,21 @@ jobs:
           if (!$target) { throw 'The hosted transfer test requires two filesystem volumes.' }
           $testRoot = New-Item -ItemType Directory -Path "$($target.DriveLetter):/Tabrilo-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           Invoke-TabriloDotnet @('run','--project',$TabriloProjects.Tests,'-c','Release','--no-build','--','--folder-transfer',$testRoot.FullName)
+      - name: Verify the solid fallback with Windows transparency disabled
+        shell: pwsh
+        run: |
+          $path = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize'
+          if (!(Test-Path $path)) { $null = New-Item -Path $path -Force }
+          $prior = Get-ItemPropertyValue $path -Name EnableTransparency -ErrorAction SilentlyContinue
+          try {
+            New-ItemProperty $path -Name EnableTransparency -Value 0 -PropertyType DWord -Force | Out-Null
+            $env:TABRILO_EXPECT_SOLID = '1'
+            ./scripts/test-desktop.ps1
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            if ($null -eq $prior) { Remove-ItemProperty $path -Name EnableTransparency }
+            else { Set-ItemProperty $path -Name EnableTransparency -Value $prior }
+          }
       - name: Exercise high contrast on the disposable desktop
         if: '!cancelled() && steps.tests.outcome == ''success'''
         shell: pwsh
@@ -143,11 +205,10 @@ jobs:
           if-no-files-found: error
 
   package:
-    name: Unsigned Windows development package self-check
+    name: Bundled Windows x64 installer
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,11 +218,11 @@ jobs:
           global-json-file: global.json
       - name: Restore verified tools
         shell: pwsh
-        run: ./scripts/restore-tools.ps1
+        run: ./scripts/restore-tools.ps1 -Installer -Office
       - name: Build and check the unsigned self-contained payload
         shell: pwsh
         run: |
-          ./scripts/package.ps1 -Configuration Release -PayloadOnly
+          ./scripts/package.ps1 -Configuration Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $app = Get-ChildItem -LiteralPath 'artifacts/package/local' -Recurse -Filter 'Tabrilo.exe' -File
           if (@($app).Count -ne 1) { throw 'Expected one packaged application.' }
@@ -169,5 +230,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $process = Start-Process -FilePath $app.FullName -ArgumentList '--self-check' -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-          'Unsigned development/test payload passed its self-check. Desktop UI and installation require separate tests.' >> $env:GITHUB_STEP_SUMMARY
-          # Keep the payload on the runner pending redistribution review.
+          $setup = Get-ChildItem 'artifacts/package/local' -Recurse -Filter '*-Setup.exe'
+          ./scripts/prepare-release.ps1 -Installer $setup.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/test-office-integrity.ps1 -Payload $app.DirectoryName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          'Full x64 installer and receipt verified. Missing and corrupt Office workers were rejected.' >> $env:GITHUB_STEP_SUMMARY
+          # Keep the installer on the runner pending redistribution review.

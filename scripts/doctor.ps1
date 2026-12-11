@@ -15,7 +15,7 @@ Write-Output "Session $((Get-Process -Id $PID).SessionId), interactive flag $([E
 $nsis = Join-Path $TabriloRoot '.tools/nsis-unpacked/nsis-3.13/makensis.exe'
 if (!(Test-Path $nsis)) { $nsis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source }
 if ($nsis) { & $nsis /VERSION } else { Write-Output 'NSIS 3.13 is required for packaging.' }
-$qpdf = Join-Path $TabriloRoot '.tools/qpdf/qpdf-12.4.2-msvc64/bin/qpdf.exe'
+$qpdf = Join-Path $TabriloRoot '.tools/qpdf-12.4.3/qpdf-12.4.3-msvc64/bin/qpdf.exe'
 if (Test-Path -LiteralPath $qpdf) { Write-Output "qpdf staged at $qpdf" }
 else { Write-Output 'qpdf is missing. Run scripts/restore-tools.ps1 before building.' }
 try {

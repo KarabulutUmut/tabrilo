@@ -246,8 +246,10 @@ internal sealed class FileActions : IDisposable
         if (references.Count + additions.Length > 64) throw new ArgumentException("Float holds up to 64 items. Remove some and try again.");
         foreach (var path in additions) references.Add(path);
         if (shelf != null) { shelf.Activate(); return; }
-        var panel = new StackPanel { Margin = new Thickness(10) };
+        var panel = new StackPanel { Margin = new Thickness(16) };
         var list = new ListBox { ItemsSource = references, SelectionMode = SelectionMode.Extended, Height = 110 };
+        System.Windows.Automation.AutomationProperties.SetName(list, "Files in Float");
+        panel.Children.Add(Controls.Text("Drag files out of Float", 14, true));
         panel.Children.Add(list);
         Point? origin = null;
         list.PreviewMouseLeftButtonDown += (_, e) => origin = e.GetPosition(list);
@@ -265,7 +267,7 @@ internal sealed class FileActions : IDisposable
         buttons.Children.Add(Controls.Button("Remove", () => { foreach (var path in list.SelectedItems.Cast<string>().ToArray()) references.Remove(path); }));
         buttons.Children.Add(Controls.Button("Clear", references.Clear));
         panel.Children.Add(buttons);
-        shelf = Dialogs.WindowFor(null, "Float", panel, 360, 215);
+        shelf = Dialogs.WindowFor(null, "Float", panel, 380, 250);
         shelf.Topmost = true;
         shelf.Closed += (_, _) => { references.Clear(); shelf = null; };
         shelf.Show();

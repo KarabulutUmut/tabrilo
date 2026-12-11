@@ -1,0 +1,12 @@
+{
+  "tag": "libreoffice-26.8.3.1-macfix1",
+  "distributionSha256": "66524a2350123ab7dfd48c76be86f3e8e371fb2e2acb606cd0e734e9aa455454",
+  "baseWindowsTag": "libreoffice-26.8.3.1",
+  "externalBuildInputs": "LibreOffice-external.json",
+  "sources": [
+    {"path": "core", "repo": "LibreOffice/core", "revision": "082986e0cae7a351ff1aec9515dba3c453aec5c0"},
+    {"path": "dictionaries", "repo": "LibreOffice/dictionaries", "revision": "5ce284137eb9822186e04b7501f2c0f97a4bcbbc"},
+    {"path": "helpcontent2", "repo": "LibreOffice/help", "revision": "96ed923c31ff237c39593ad091c41fcc57a3eda5"},
+    {"path": "translations", "repo": "LibreOffice/translations", "revision": "cd7d1ea348d2436cf86e5b82a3c265da11298547"}
+  ]
+}

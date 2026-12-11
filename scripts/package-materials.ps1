@@ -7,7 +7,7 @@ function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [b
         }
     }
     foreach ($id in 'microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64') {
-        $versions[$id] = '10.0.15'
+        $versions[$id] = '10.0.16'
     }
     foreach ($id in ($versions.Keys | Sort-Object)) {
         $version = $versions[$id]
@@ -19,7 +19,7 @@ function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [b
             repository = [string]$meta.repository.url; revision = [string]$meta.repository.commit
             license = [string]$meta.license.InnerText; licenseUrl = [string]$meta.licenseUrl }
     }
-    $magick = @(foreach ($line in (Get-Content "$packages/magick.net-q8-x64/15.1.0/Notice.txt")) {
+    $magick = @(foreach ($line in (Get-Content "$packages/magick.net-q8-x64/$($versions['magick.net-q8-x64'])/Notice.txt")) {
         if ($line -match '^\[\s*(\S+) (\S+) \([\d-]+\) \((https://[^)]+)\)\s*\]') {
             [ordered]@{ name = $Matches[1]; version = $Matches[2]; source = $Matches[3] }
         }
@@ -29,6 +29,11 @@ function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [b
         [ordered]@{ file = [IO.Path]::GetRelativePath($payload, $file.FullName); version = $file.VersionInfo.FileVersion
             sha256 = (Get-FileHash -LiteralPath $file.FullName).Hash }
     })
+    $codec = Get-Content "$TabriloRoot/packaging/licenses/Magick-Native-sources.json" -Raw | ConvertFrom-Json
+    if ($codec.wrapper -ne $versions['magick.net-q8-x64'] -or
+        $codec.packagedDllSha256 -ne (Get-FileHash "$payload/Magick.Native-Q8-x64.dll").Hash) {
+        throw 'Codec binary and corresponding source inventory disagree.'
+    }
     if ($office) {
         $sources = Get-Content "$TabriloRoot/packaging/licenses/LibreOffice-sources.json" -Raw | ConvertFrom-Json
         if (!(Select-String -LiteralPath "$payload/tools/office/program/version.ini" -SimpleMatch "buildid=$($sources.sourceCommit)")) {

@@ -36,6 +36,13 @@ internal sealed class ViewState : INotifyPropertyChanged
         set { status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); }
     }
 
+    private string updateStatus = "";
+    public string UpdateStatus
+    {
+        get => updateStatus;
+        set { updateStatus = value; PropertyChanged?.Invoke(this, new(nameof(UpdateStatus))); }
+    }
+
     public bool Busy
     {
         get => busy;

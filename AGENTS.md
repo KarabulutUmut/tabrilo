@@ -2,9 +2,10 @@
 
 ## Mission and boundaries
 
-Windows functionality is owner-accepted. Complete native macOS functionality from the merged baseline.
-Preserve the Tabrilo identity, acquired drag ownership and wheel geometry. The owner approved the native Mac glass interface.
-Install one owner-facing Mac app with bundled offline Word and PowerPoint rendering. Verify WPF wording, material and Explorer interaction separately on Windows.
+Preserve accepted Windows functionality and the owner-approved appearance on both platforms.
+Keep the corrected installed Windows 0.2.8 and native Mac glass as the design references, including wheel geometry and acquired drag ownership.
+Ship one owner-facing package per platform and architecture with bundled offline Word and PowerPoint rendering.
+Verify changes affecting WPF material or Explorer interaction on a native desktop. No further redesign is requested.
 Use C#/.NET 10/WPF on Windows and Swift/AppKit on macOS. Do not substitute a web UI or cross-platform UI framework.
 Write original application code and assets from this specification and primary dependency/platform documentation.
 Do not fetch, clone, translate, rebrand, or copy a reference application's source, tests, assets, docs, or update identity.

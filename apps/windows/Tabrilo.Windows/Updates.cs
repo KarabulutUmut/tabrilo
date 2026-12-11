@@ -65,7 +65,7 @@ internal sealed class Updates : IDisposable
 
     private sealed class FixtureTransport(string folder) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var file = request.RequestUri?.AbsolutePath switch
             {
@@ -74,8 +74,36 @@ internal sealed class Updates : IDisposable
                 "/setup.exe" => "setup.exe",
                 _ => throw new InvalidDataException("Unknown isolated feed asset.")
             };
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                { Content = new StreamContent(File.OpenRead(Path.Combine(folder, file))) });
+            // Deterministic delays exist only in the isolated acceptance build.
+            if (File.Exists(Path.Combine(folder, "exercise-overlap")))
+            {
+                if (file == "appcast.xml")
+                {
+                    await File.WriteAllTextAsync(Path.Combine(folder, "checking"), "", token);
+                    while (File.Exists(Path.Combine(folder, "hold-feed"))) await Task.Delay(50, token);
+                }
+                if (file == "setup.exe") return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    { Content = new StreamContent(new SlowFile(Path.Combine(folder, file), folder)) };
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new StreamContent(File.OpenRead(Path.Combine(folder, file))) };
+        }
+    }
+    private sealed class SlowFile(string path, string folder) : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+    {
+        private bool started;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (!started) { started = true; await File.WriteAllTextAsync(Path.Combine(folder, "transferring"), "", token); }
+            if (File.Exists(Path.Combine(folder, "interruption-matrix")))
+            {
+                if (Position >= 1024 * 1024)
+                    while (File.Exists(Path.Combine(folder, "hold-transfer"))) await Task.Delay(50, token);
+            }
+            else await Task.Delay(2, token);
+            if (Position >= 1024 * 1024)
+                while (File.Exists(Path.Combine(folder, "hold-overlap"))) await Task.Delay(50, token);
+            return await base.ReadAsync(buffer, token);
         }
     }
 #else
@@ -92,6 +120,10 @@ internal sealed class Updates : IDisposable
             !TryTrustedHttps(channel.Feed, out feed) || !TryTrustedHttps(channel.InstallerOrigin, out installerOrigin) ||
             channel.PublicKey is null || Convert.FromBase64String(channel.PublicKey).Length != 32)
             throw new InvalidDataException("The updater trust configuration is missing or invalid.");
+        if (channel.Channel == "stable" && (feed.AbsoluteUri != "https://karabulutumut.github.io/tabrilo/updates/windows-x64.xml" ||
+            channel.InstallerOrigin != "https://github.com" ||
+            channel.InstallerRedirectOrigin != "https://release-assets.githubusercontent.com"))
+            throw new InvalidDataException("The stable update delivery configuration is invalid.");
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
             throw new NotSupportedException("This update channel is for Windows x64.");
         if (channel.InstallerRedirectOrigin is not null)
@@ -102,7 +134,7 @@ internal sealed class Updates : IDisposable
         }
         verifier = new Ed25519Checker(SecurityMode.Strict, channel.PublicKey, null, true, 1 << 20);
         installerKey = new Ed25519PublicKeyParameters(Convert.FromBase64String(channel.PublicKey));
-        client = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Limits.ConnectionSeconds) })
+        client = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Limits.ConnectionSeconds) })
         { Timeout = Timeout.InfiniteTimeSpan };
     }
 
@@ -144,7 +176,7 @@ internal sealed class Updates : IDisposable
             version.Build < 0 || version.Revision >= 0 ||
             !Version.TryParse((string?)item.Element(Sparkle + "minimumSystemVersion"), out var minimum) ||
             !TryTrustedHttps((string?)enclosure.Attribute("url"), out var installer) ||
-            !SameOrigin(installer, installerOrigin) || !installer.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            !PermitsInstaller(installer, version) || !installer.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
             !long.TryParse((string?)enclosure.Attribute("length"), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
             length <= 0 || length > MaximumInstaller || (string?)enclosure.Attribute(Sparkle + "edSignature") is not { } signature ||
             !ValidSignature(signature))
@@ -158,39 +190,43 @@ internal sealed class Updates : IDisposable
         return Convert.TryFromBase64String(signature, decoded, out var size) && size == decoded.Length;
     }
 
-    public async Task<string> DownloadAsync(UpdateCandidate candidate, string root, CancellationToken token)
+    public async Task<InstallerDownload> DownloadAsync(UpdateCandidate candidate, string root, CancellationToken token)
     {
         if (!IsCompatible(candidate)) throw new InvalidDataException("The update is incompatible with this installation.");
         var directory = Path.Combine(root, "Updates");
+        using var parentPin = new Tabrilo.Processing.DirectoryPin(Path.GetDirectoryName(Path.GetFullPath(root)) ?? root);
+        Directory.CreateDirectory(root);
+        using var rootPin = new Tabrilo.Processing.DirectoryPin(root);
         Directory.CreateDirectory(directory);
-        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < candidate.Length + (64L << 20))
-            throw new IOException("Free disk space for the installer and 64 MiB of working space, then retry.");
-        var path = Path.Combine(directory, $"Tabrilo-setup-{Guid.NewGuid():N}.exe");
+        await Task.Run(() => InstallerReceipt.Recover(directory), token);
+        if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < 4 * candidate.Length + (256L << 20))
+            throw new IOException("Free disk space for the installer and its staged payload, then retry.");
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);
         time.CancelAfter(TimeSpan.FromSeconds(Limits.OverallSeconds));
+        var download = new InstallerDownload(directory);
         try
         {
-            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536,
-                             FileOptions.Asynchronous))
+            await using (var file = download.OpenWriter())
                 await Download(candidate.Installer, file, MaximumInstaller, candidate.Length, time.Token, installerRedirectOrigin);
             time.Token.ThrowIfCancellationRequested();
-            await Task.Run(() => ValidateInstaller(candidate, path), time.Token);
+            download.Seal();
+            await Task.Run(() => ValidateInstaller(candidate, download), time.Token);
             time.Token.ThrowIfCancellationRequested();
-            return path;
+            return download;
         }
-        catch { File.Delete(path); throw; }
+        catch { download.Dispose(); throw; }
     }
 
-    public Task<Process> StartInstallerAsync(UpdateCandidate candidate, string path, CancellationToken token, bool unattendedTest = false)
-        => Task.Run(() => StartInstaller(candidate, path, token, unattendedTest), token);
+    public Task<Process> StartInstallerAsync(UpdateCandidate candidate, InstallerDownload download, CancellationToken token, bool unattendedTest = false)
+        => Task.Run(() => StartInstaller(candidate, download, token, unattendedTest), token);
 
-    private Process StartInstaller(UpdateCandidate candidate, string path, CancellationToken token, bool unattendedTest)
+    private Process StartInstaller(UpdateCandidate candidate, InstallerDownload download, CancellationToken token, bool unattendedTest)
     {
         // Deny write/delete through process creation and validate again immediately before execution.
-        using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        ValidateInstaller(candidate, path);
+        download.PrepareLaunch(candidate);
+        ValidateInstaller(candidate, download);
         token.ThrowIfCancellationRequested();
-        var start = new ProcessStartInfo(path) { UseShellExecute = false };
+        var start = new ProcessStartInfo(download.Path) { UseShellExecute = false };
         if (unattendedTest)
         {
             if (channel.Channel != "isolated-test") throw new InvalidOperationException("An isolated test channel is required.");
@@ -199,14 +235,15 @@ internal sealed class Updates : IDisposable
         return Process.Start(start) ?? throw new IOException("Windows could not start the installer.");
     }
 
-    private void ValidateInstaller(UpdateCandidate candidate, string path)
+    private void ValidateInstaller(UpdateCandidate candidate, InstallerDownload download)
     {
-        using var contents = File.OpenRead(path);
+        var contents = download.Contents;
+        contents.Position = 0;
         if (!IsCompatible(candidate) || contents.Length != candidate.Length ||
             !Convert.ToHexString(SHA256.HashData(contents)).Equals(candidate.Sha256, StringComparison.OrdinalIgnoreCase) ||
             !VerifyInstallerSignature(contents, candidate.Signature))
             throw new InvalidDataException("The installer failed strict signature verification.");
-        var product = FileVersionInfo.GetVersionInfo(path);
+        var product = FileVersionInfo.GetVersionInfo(download.Path);
         var version = new Version(product.ProductMajorPart, product.ProductMinorPart,
             product.ProductBuildPart, product.ProductPrivatePart);
         var expected = new Version(candidate.Version.Major, candidate.Version.Minor,
@@ -236,8 +273,16 @@ internal sealed class Updates : IDisposable
 
     private bool IsCompatible(UpdateCandidate candidate) => candidate.Version > current && candidate.Flavor == channel.Flavor &&
         candidate.MinimumSystem <= system && candidate.Length > 0 && candidate.Length <= MaximumInstaller &&
-        SameOrigin(candidate.Installer, installerOrigin) &&
+        PermitsInstaller(candidate.Installer, candidate.Version) &&
         TryTrustedHttps(candidate.Installer.AbsoluteUri, out _);
+
+    private bool PermitsInstaller(Uri uri, Version version) => SameOrigin(uri, installerOrigin) &&
+        (channel.Channel != "stable" || uri.OriginalString == $"https://github.com/KarabulutUmut/tabrilo/releases/download/v{version}/Tabrilo-{version}-win-x64-Setup.exe");
+
+    internal static bool ReleaseStorage(Uri uri) => uri.Scheme == "https" && uri.IsDefaultPort &&
+        uri.IdnHost == "release-assets.githubusercontent.com" && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        System.Text.RegularExpressions.Regex.IsMatch(uri.OriginalString,
+            @"^https://release-assets\.githubusercontent\.com/github-production-release-asset/1459015439/[A-Za-z0-9-]+(?:\?[^#]*)?$");
 
     private async Task Download(Uri uri, Stream output, long maximum, long? expected, CancellationToken token, Uri? redirectOrigin = null)
     {
@@ -246,7 +291,8 @@ internal sealed class Updates : IDisposable
         using var initial = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, idle.Token);
         using var redirected = (int)initial.StatusCode is 301 or 302 or 307 or 308 && redirectOrigin is not null &&
             initial.Headers.Location is { IsAbsoluteUri: true } location &&
-            TryTrustedHttps(location.AbsoluteUri, out var redirectedUri) && SameOrigin(redirectedUri, redirectOrigin)
+            TryTrustedHttps(location.AbsoluteUri, out var redirectedUri) && SameOrigin(redirectedUri, redirectOrigin) &&
+            (channel.Channel != "stable" || ReleaseStorage(redirectedUri))
                 ? await client.GetAsync(redirectedUri, HttpCompletionOption.ResponseHeadersRead, idle.Token) : null;
         var response = redirected ?? initial;
         response.EnsureSuccessStatusCode();
@@ -286,7 +332,7 @@ internal sealed class Updates : IDisposable
         var channel = JsonSerializer.Deserialize<UpdateChannel>(stream, JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("The update channel configuration is empty.");
         var flavor = App.Metadata("Flavor");
-        return channel with { Flavor = flavor, Feed = channel.Feed?.Replace("{flavor}", flavor, StringComparison.Ordinal) };
+        return channel with { Flavor = flavor };
     }
 
     private static UpdateLimits ReadLimits()

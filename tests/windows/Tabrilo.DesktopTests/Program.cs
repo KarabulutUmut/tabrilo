@@ -6,6 +6,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] arguments)
     {
+        if (arguments is ["--glass-scene", var folder]) return GlassScene.RunTest(Path.GetFullPath(folder));
         if (arguments is not [var picture, var document])
             throw new ArgumentException("Supply an image and a PDF from the repository root.");
         var evidence = Directory.CreateDirectory(Path.Combine("artifacts", "tests",

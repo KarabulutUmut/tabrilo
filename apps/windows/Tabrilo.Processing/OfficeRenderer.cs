@@ -1,21 +1,47 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Xml;
+using System.Security.Cryptography;
 
 namespace Tabrilo.Processing;
 
-public sealed class OfficeRenderer(string? configured, Pdfs pdf)
+public sealed class OfficeRenderer
 {
     private static readonly SemaphoreSlim Queue = new(1);
-    private static string Engine(string? path) => string.IsNullOrWhiteSpace(path)
-        ? Path.Combine(AppContext.BaseDirectory, "tools", "office", "program", "soffice.com") : path;
+    private static string Bundled => Path.Combine(AppContext.BaseDirectory, "tools", "office", "program", "soffice.com");
+    private readonly string engine;
+    private readonly Pdfs pdf;
 
-    public static bool Available(string? path) => Path.IsPathFullyQualified(Engine(path)) &&
-        Path.GetFileName(Engine(path)).Equals("soffice.com", StringComparison.OrdinalIgnoreCase) && File.Exists(Engine(path));
+    public OfficeRenderer(Pdfs pdf) : this(Bundled, pdf) { }
+    internal OfficeRenderer(string engine, Pdfs pdf) { this.engine = engine; this.pdf = pdf; }
+    public static bool Available => File.Exists(Bundled);
+    public static void ValidateBundle()
+    {
+        using var launcher = VerifiedFile(Bundled, LauncherHash);
+        using var worker = VerifiedFile(Path.ChangeExtension(Bundled, ".bin"), WorkerHash);
+        using var library = VerifiedFile(Path.Combine(Path.GetDirectoryName(Bundled)!, "mergedlo.dll"), LibraryHash);
+    }
+
+    // Digests from the administrative image of the pinned Windows x64 MSI.
+    private const string LauncherHash = "BE068E2A4C5B1F33D8D1562E5B367938329548C13EC42AED89B916005D7B1768";
+    private const string WorkerHash = "B96AA13D0BF7569A28FBA0E50350679E2D9C3632593FC04382390F0D0C41F7E4";
+    private const string LibraryHash = "40A5E60882A382578E9FEDDAD0094E52FC1C6BC9F1550F97DB01F918D23C2BFE";
+
+    private static FileStream VerifiedFile(string path, string digest)
+    {
+        var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (Convert.ToHexString(SHA256.HashData(file)) != digest)
+                throw new InvalidDataException("The bundled Word & PowerPoint converter needs repair. Run Tabrilo Setup again.");
+            return file;
+        }
+        catch { file.Dispose(); throw; }
+    }
 
     public async Task<string> RenderAsync(string input, Func<string, Task<string>> consume, CancellationToken token)
     {
-        if (!Available(configured)) throw new NotSupportedException("Configure a local LibreOffice renderer in Settings.");
+        if (!File.Exists(engine)) throw new NotSupportedException("The bundled converter is missing. Run Tabrilo Setup again.");
         await Queue.WaitAsync(token);
         try
         {
@@ -48,9 +74,13 @@ public sealed class OfficeRenderer(string? configured, Pdfs pdf)
               </item>
             </oor:items>
             """, token);
-        var start = new ProcessStartInfo(Engine(configured)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
+        using var launcher = VerifiedFile(engine, LauncherHash);
+        using var worker = VerifiedFile(Path.ChangeExtension(engine, ".bin"), WorkerHash);
+        var start = new ProcessStartInfo(engine) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
         start.Environment["TEMP"] = root;
         start.Environment["TMP"] = root;
+        start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        start.Environment["PYTHONPYCACHEPREFIX"] = Path.Combine(root, "pycache");
         foreach (var value in new[] { "-env:UserInstallation=" + new Uri(profile.Parent!.FullName).AbsoluteUri,
             "--headless", "--nologo", "--norestore", "--nodefault", "--convert-to",
             extension == ".docx" ? "pdf:writer_pdf_Export" : "pdf:impress_pdf_Export", "--outdir", root, local })
@@ -76,6 +106,7 @@ public sealed class OfficeRenderer(string? configured, Pdfs pdf)
         using var archive = ZipFile.OpenRead(path);
         if (archive.Entries.Count > 6000 || archive.GetEntry(extension == ".docx" ? "word/document.xml" : "ppt/presentation.xml") is null)
             throw new InvalidDataException("Invalid or oversized Office package.");
+        var markup = new OfficeMarkup();
         long bytes = 0;
         var parts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in archive.Entries)
@@ -97,20 +128,10 @@ public sealed class OfficeRenderer(string? configured, Pdfs pdf)
                 XmlResolver = null, MaxCharactersInDocument = relationships ? 2_000_000 : 64L << 20 });
             try
             {
-                while (xml.Read())
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (xml.NodeType != XmlNodeType.Element) continue;
-                    if (relationships && xml.LocalName == "Relationship" &&
-                        string.Equals(xml.GetAttribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase) &&
-                        xml.GetAttribute("Type") is not ("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
-                            or "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink"))
-                        throw new NotSupportedException("This document requires an external linked resource.");
-                    if (xml.LocalName is "altChunk" or "oleObject" or "OLEObject" or "control" or "ddeLink")
-                        throw new NotSupportedException("Linked content and embedded controls cannot be rendered offline.");
-                }
+                markup.Inspect(xml, entry.FullName, relationships, token);
             }
             catch (XmlException) { throw new InvalidDataException("Invalid Office relationships."); }
         }
+        markup.Finish();
     }
 }

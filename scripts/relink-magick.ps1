@@ -14,7 +14,7 @@ function Checkout($url, $revision, $folder) {
     if ($LASTEXITCODE -or (git -C $folder rev-parse HEAD) -cne $revision) { throw 'Unexpected source revision.' }
 }
 foreach ($asset in $info.inputs) {
-    $file = Join-Path $cache $asset.name
+    $file = Join-Path $cache "$($info.nativeVersion)-$($asset.name)"
     if (!(Test-Path -LiteralPath $file)) {
         & curl.exe --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' --output $file $asset.url
         if ($LASTEXITCODE) { throw "Download failed for $($asset.name)." }
@@ -28,9 +28,9 @@ Checkout 'https://github.com/ImageMagick/ImageMagick.git' $info.imageMagickCommi
 $de265 = $info.delegateSources | Where-Object name -ceq 'de265'
 Checkout $de265.url $de265.revision "$work/de265"
 $null = New-Item -ItemType Directory -Force -Path "$engine/Configure"
-Copy-Item -LiteralPath "$cache/Configure.Release.x64.exe" -Destination "$engine/Configure"
-[IO.Compression.ZipFile]::ExtractToDirectory("$cache/files.zip", "$engine/Configure")
-[IO.Compression.ZipFile]::ExtractToDirectory("$cache/windows-x64-static-noOpenMP-linked-runtime.zip", "$engine/Artifacts")
+Copy-Item -LiteralPath "$cache/$($info.nativeVersion)-Configure.Release.x64.exe" -Destination "$engine/Configure/Configure.Release.x64.exe"
+[IO.Compression.ZipFile]::ExtractToDirectory("$cache/$($info.nativeVersion)-files.zip", "$engine/Configure")
+[IO.Compression.ZipFile]::ExtractToDirectory("$cache/$($info.nativeVersion)-windows-x64-static-noOpenMP-linked-runtime.zip", "$engine/Artifacts")
 # A version marker demonstrates that our replacement object actually enters the final linked DLL.
 $source = "$work/de265/libde265/de265.cc"
 $code = [IO.File]::ReadAllText($source)

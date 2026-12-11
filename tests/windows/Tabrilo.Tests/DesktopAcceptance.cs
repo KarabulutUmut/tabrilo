@@ -13,6 +13,24 @@ using Tabrilo.Windows;
 
 public sealed class DesktopAcceptance(string picture, string document, string evidence) : Application
 {
+    private static IEnumerable<SolidColorBrush> CaptionInks(DependencyObject node)
+    {
+        if (node is TextBlock { Foreground: SolidColorBrush text }) yield return text;
+        if (node is System.Windows.Shapes.Path { Stroke: SolidColorBrush icon }) yield return icon;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            foreach (var child in CaptionInks(VisualTreeHelper.GetChild(node, i))) yield return child;
+    }
+
+    private static double Contrast(Color ink, SolidColorBrush backing, Color scene)
+    {
+        static double Linear(double channel) => channel <= .04045 ? channel / 12.92 : Math.Pow((channel + .055) / 1.055, 2.4);
+        static double Lum(double r, double g, double b) => .2126 * Linear(r / 255) + .7152 * Linear(g / 255) + .0722 * Linear(b / 255);
+        var a = backing.Opacity * backing.Color.A / 255;
+        double Blend(byte fore, byte back) => a * fore + (1 - a) * back;
+        var front = Lum(ink.R, ink.G, ink.B);
+        var back = Lum(Blend(backing.Color.R, scene.R), Blend(backing.Color.G, scene.G), Blend(backing.Color.B, scene.B));
+        return (Math.Max(front, back) + .05) / (Math.Min(front, back) + .05);
+    }
     public static int RunOnMainThread(string picture, string document, string evidence)
     {
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
@@ -89,6 +107,10 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                     Interlocked.Increment(ref count);
                 }
             });
+            var expectSolid = SystemParameters.HighContrast || Environment.GetEnvironmentVariable("TABRILO_EXPECT_SOLID") == "1";
+            var expectGlass = Environment.GetEnvironmentVariable("TABRILO_EXPECT_GLASS") == "1";
+            if (expectSolid && expectGlass) throw new InvalidOperationException("Conflicting material requirements.");
+            var treatments = new HashSet<string>();
             var timings = new List<double>();
             var displayDpi = new Dictionary<string, uint>();
             var memoryBefore = Environment.WorkingSet;
@@ -97,17 +119,47 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 var mode = (WheelMode)(i % 3);
                 var clock = Stopwatch.StartNew();
                 var wheel = new Wheel([picture], new(), mode, (_, _) => { }, false);
-                wheel.Show();
                 var screens = System.Windows.Forms.Screen.AllScreens;
                 var area = screens[i % screens.Length].WorkingArea;
                 wheel.PositionAt(area.Right - 1, area.Bottom - 1);
+                wheel.Show();
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(wheel).Handle;
                 displayDpi[screens[i % screens.Length].DeviceName] = GetDpiForWindow(hwnd);
                 if (!GetWindowRect(hwnd, out var bounds) || bounds.Left < area.Left || bounds.Top < area.Top ||
                     bounds.Right > area.Right || bounds.Bottom > area.Bottom) throw new InvalidOperationException("Wheel extends past monitor work area.");
                 await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 timings.Add(clock.Elapsed.TotalMilliseconds);
+                var treatment = System.Windows.Automation.AutomationProperties.GetHelpText(wheel);
+                if (treatment is not ("System acrylic wheel" or "Solid wheel") || expectSolid && treatment != "Solid wheel" ||
+                    expectGlass && treatment != "System acrylic wheel")
+                    throw new InvalidOperationException("Wheel did not honor the effective material setting.");
+                treatments.Add(treatment);
                 if (Keyboard.FocusedElement is not Button) throw new InvalidOperationException("No focused wheel action.");
+                var ring = (Canvas)((Viewbox)wheel.Content).Child;
+                var buttons = ring.Children.OfType<Button>().Where(b => b.IsEnabled).ToArray();
+                foreach (var b in buttons)
+                {
+                    if (!b.Focus()) throw new InvalidOperationException("Wheel sector did not acquire keyboard focus.");
+                    var paths = buttons.Select(item => ((Canvas)item.Content).Children.OfType<System.Windows.Shapes.Path>().Single()).ToArray();
+                    var selected = paths.Where(path => path.StrokeThickness > 1).ToArray();
+                    if (selected.Length != 1 || treatment == "System acrylic wheel" && selected[0].Fill.Opacity > .2)
+                        throw new InvalidOperationException("Wheel must show exactly one highlight and preserve the glass beneath it.");
+                }
+                if (treatment == "System acrylic wheel")
+                {
+                    var captions = ring.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Border>()).Concat(
+                        buttons.SelectMany(b => ((Canvas)b.Content).Children.OfType<Grid>())
+                            .SelectMany(g => g.Children.OfType<Border>())).ToArray();
+                    if (captions.Length != buttons.Length + 1) throw new InvalidOperationException("Missing wheel caption.");
+                    foreach (var caption in captions)
+                    {
+                        if (caption.IsHitTestVisible || caption.Background is not SolidColorBrush surface)
+                            throw new InvalidOperationException("Caption should be noninteractive with a defined surface.");
+                        foreach (var ink in CaptionInks(caption))
+                            if (new[] { Colors.Black, Colors.White }.Any(under => Contrast(ink.Color, surface, under) < 4.5))
+                                throw new InvalidOperationException("Caption contrast depends on the background.");
+                    }
+                }
                 if (i < 3) await Save(wheel, "wheel-" + mode);
                 wheel.Close();
             }
@@ -124,7 +176,7 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 progress.Finish("Cancelled");
                 if (count is 0 or 200) throw new InvalidOperationException("The load did not overlap cancellation.");
                 var report = new { build = App.BuildName, wheelCount = timings.Count, medianMs = timings.Order().ElementAt(12),
-                maxMs = timings.Max(), completedEncodes = count, cancelMs = cancelled.Elapsed.TotalMilliseconds,
+                treatments, maxMs = timings.Max(), completedEncodes = count, cancelMs = cancelled.Elapsed.TotalMilliseconds,
                 workingSetBefore = memoryBefore, workingSetAfter = Environment.WorkingSet, highContrast = SystemParameters.HighContrast,
                 displays = System.Windows.Forms.Screen.AllScreens.Select(s => new { s.DeviceName, s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height, dpi = displayDpi[s.DeviceName] }) };
                 File.WriteAllText(Path.Combine(evidence, "desktop.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

@@ -4,10 +4,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="BouncyCastle.Cryptography" Version="[2.7.0]" />
-    <PackageVersion Include="Magick.NET-Q8-x64" Version="[15.1.0]" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="[2.7.0]" />
+    <PackageVersion Include="Magick.NET-Q8-x64" Version="[15.1.2]" />
     <PackageVersion Include="NetSparkleUpdater.SparkleUpdater" Version="[3.1.0]" />
     <PackageVersion Include="PDFsharp" Version="[6.2.4]" />
-    <PackageVersion Include="SharpCompress" Version="[0.50.9]" />
+    <PackageVersion Include="SharpCompress" Version="[0.50.12]" />
     <PackageVersion Include="System.IO.Hashing" Version="[11.0.0]" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="[11.0.0]" />
     <PackageVersion Include="ZXing.Net" Version="[0.16.11]" />

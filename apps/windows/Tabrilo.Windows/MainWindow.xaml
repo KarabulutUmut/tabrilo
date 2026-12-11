@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Tabrilo.Windows"
-        Title="Tabrilo" Height="620" Width="730" MinWidth="600" MinHeight="410"
+        Title="Tabrilo" Height="560" Width="700" MinWidth="600" MinHeight="410"
         WindowStartupLocation="CenterScreen" AllowDrop="True"
         Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="{DynamicResource BodyFontSize}">
-    <Grid Margin="18,14">
+    <Grid Margin="24,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>

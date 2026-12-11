@@ -1,9 +1,9 @@
 <# Build and exercise an installed upgrade with an ephemeral, embedded test trust anchor. #>
 [CmdletBinding()]
 param(
-    [ValidateSet('core','office')] [string] $OldFlavor = 'core',
-    [ValidateSet('core','office')] [string] $NewFlavor = 'core',
-    [version] $OldVersion = '0.1.99', [version] $NewVersion = '0.2.0'
+    [ValidateSet('core','office')] [string] $OldFlavor = 'office',
+    [ValidateSet('core','office')] [string] $NewFlavor = 'office',
+    [version] $OldVersion = '0.2.4', [version] $NewVersion = '0.2.5'
 )
 . "$PSScriptRoot/common.ps1"
 if ($OldVersion -ge $NewVersion) { throw 'The target must be newer.' }
@@ -16,7 +16,7 @@ try {
     [Chaos.NaCl.Ed25519]::KeyPairFromSeed([ref]$public, [ref]$privateKey, $seed)
     $isolatedId = 'Tabrilo-Isolated-' + [guid]::NewGuid().ToString('N').Substring(0,12)
     function Build-Edition($version, $flavor) {
-        $arguments = @{ Version = $version.ToString(); IsolatedTest = $true; IncludeOffice = ($flavor -eq 'office')
+        $arguments = @{ Version = $version.ToString(); IsolatedTest = $true; DevelopmentCore = ($flavor -eq 'core')
             IsolatedId = $isolatedId; IsolatedPublicKey = [Convert]::ToBase64String($public) }
         & "$PSScriptRoot/package.ps1" @arguments | Tee-Object -Variable packageLog | Out-Host
         if ($LASTEXITCODE) { throw 'Packaging failed.' }

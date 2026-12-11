@@ -30,7 +30,24 @@ if (args is ["--folder-transfer", var volumeRoot])
     await FolderTransfer.CancelAsync(evidence, volumeRoot);
     return 0;
 }
-var qpdf = Path.Combine(repository, ".tools", "qpdf", "qpdf-12.4.2-msvc64", "bin", "qpdf.exe");
+var qpdf = Path.Combine(repository, ".tools", "qpdf-12.4.3", "qpdf-12.4.3-msvc64", "bin", "qpdf.exe");
+if (args is ["--installed-layout", var renderer])
+{
+    await OfficeLayouts(renderer);
+    Console.WriteLine($"Two pages decoded per installed renderer fixture, unchanged input hashes. Evidence {evidence}");
+    return 0;
+}
+if (args is ["--cache-holder", var cacheRoot, var keyName, var phase])
+{
+    InstallerCacheTests.Hold(cacheRoot,keyName,phase=="consent");
+    return 0;
+}
+if (args is ["--update-trust"])
+{
+    await InstallerCacheTests.Run(evidence);
+    await UpdateTrust();
+    return 0;
+}
 if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
 {
     var result = await Images.ProcessAsync(heicPath, new(ImageFormat.Png), default);
@@ -43,6 +60,11 @@ if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
     return 0;
 }
 Console.WriteLine($"Evidence directory {evidence}");
+if (args is ["--manual-migration", var retained, var successor])
+{
+    await InstalledUpdate.RunAsync(retained, successor, evidence, manualMigration: true);
+    return 0;
+}
 var checks = new (string Name, Func<Task> Run)[]
 {
     ("Semantic catalog and local preferences", Contracts),
@@ -63,6 +85,7 @@ var checks = new (string Name, Func<Task> Run)[]
     ("Office passive links and blocked resources", () => OfficeLinks.CheckPackages(repository)),
     ("Wheel modes and PDF navigation", ThreeWheel),
     ("PDF conservative and lossy compression", PdfCompress),
+    ("Installer file ownership across process exit", () => InstallerCacheTests.Run(evidence)),
     ("Ed25519 update checks and interruption", UpdateTrust)
 };
 var failures = 0;
@@ -740,6 +763,11 @@ async Task UpdateTrust()
     {
         var bytes = "synthetic installer"u8.ToArray();
         var signature = Convert.ToBase64String(Ed25519.Sign(bytes, secret));
+        var storage = "https://release-assets.githubusercontent.com/github-production-release-asset/1459015439/abc-123?sig=value";
+        Require(Updates.ReleaseStorage(new Uri(storage)), "canonical GitHub asset redirect");
+        foreach (var other in new[] { storage.Replace("1459015439", "8"), storage.Replace("https:", "http:"),
+            storage.Replace(".com/", ".com:8080/"), storage.Replace("/abc-", "/../abc-"), storage + "#fragment" })
+            Require(!Updates.ReleaseStorage(new Uri(other)), "unexpected storage redirect");
         const string site = "https://updates.example.invalid";
         var feed = Encoding.UTF8.GetBytes($"""
             <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
@@ -760,6 +788,23 @@ async Task UpdateTrust()
         Require(!Directory.EnumerateFiles(Path.Combine(folder, "Updates")).Any(), "incomplete download cleanup");
         using var wrongSigner = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
             new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = bytes }));
+        if (Environment.GetEnvironmentVariable("TABRILO_TEST_SMALL_VOLUME") is { Length: > 0 } smallVolume)
+        {
+            try { await updates.DownloadAsync(valid!, smallVolume, default); throw new Exception("Insufficient update space accepted."); }
+            catch (IOException error) when (error.Message.StartsWith("Free disk space for the installer", StringComparison.Ordinal)) { }
+            Require(!Directory.EnumerateFileSystemEntries(Path.Combine(smallVolume, "Updates")).Any(), "low-space rejection before transfer");
+            Console.WriteLine("Verified update preflight on a small NTFS volume.");
+        }
+        var product = typeof(OfficeRenderer).Assembly.Location;
+        var otherBytes = await File.ReadAllBytesAsync(product);
+        var otherInfo = FileVersionInfo.GetVersionInfo(product);
+        var otherProduct = valid! with { Version = new Version(otherInfo.ProductMajorPart, otherInfo.ProductMinorPart, otherInfo.ProductBuildPart),
+            Length = otherBytes.Length, Sha256 = Convert.ToHexString(SHA256.HashData(otherBytes)),
+            Signature = Convert.ToBase64String(Ed25519.Sign(otherBytes, secret)) };
+        using var signedOther = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
+            new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = otherBytes }));
+        try { await signedOther.DownloadAsync(otherProduct, folder, default); throw new Exception("Wrong signed product accepted."); }
+        catch (InvalidDataException error) when (error.Message.Contains("identity or version differs", StringComparison.Ordinal)) { }
         var wrongSignature = valid! with { Signature = Convert.ToBase64String(new byte[64]) };
         try { await wrongSigner.DownloadAsync(wrongSignature, folder, default); throw new Exception("Wrong installer signature accepted."); }
         catch (InvalidDataException error) when (error.Message.Contains("strict signature")) { }
@@ -771,7 +816,7 @@ async Task UpdateTrust()
             new Responses(new Dictionary<string, byte[]> { ["/appcast.xml"] = feed, ["/appcast.xml.signature"] = signed }));
         Require(await downgrade.CheckAsync(default) is null, "refuse downgrade");
         foreach (var (field, replacement) in new[] { ("windows-x64", "macos-arm64"), ("flavor=\"core\"", "flavor=\"office\""),
-            ("10.0.19041", "99.0.1"), ("version=\"0.2.0\"", "version=\"0.2\""),
+            ("isolated-test", "stable"), ("10.0.19041", "99.0.1"), ("version=\"0.2.0\"", "version=\"0.2\""),
             ($"length=\"{bytes.Length}\"", $"length=\"{Updates.MaximumInstaller + 1}\"") })
         {
             var edited = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(feed).Replace(field, replacement));

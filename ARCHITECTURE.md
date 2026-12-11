@@ -39,7 +39,6 @@ packaging/                  # installer definitions and platform packaging input
 .github/workflows/          # low-privilege Windows validation and C# CodeQL
 ```
 
-The six root narrative files are enough. Do not create a docs tree for duplicated plans or run logs.
 Legal LICENSE, THIRD_PARTY_NOTICES.txt, upstream license files, and machine-readable configuration are separate requirements.
 Ignore build output, dependency caches, temporary exports, local settings, keys, diagnostics, and large test artifacts.
 Commit small necessary original icons/fixtures; do not commit downloaded runtimes or opaque generated app packages.
@@ -72,9 +71,8 @@ Inspect primary documentation and exact license terms before implementation; pin
 Record purpose, platform/architecture, source, version, license, notices, redistribution obligations, and known capability limits.
 Prefer maintained permissive/native dependencies; do not silently choose paid SDKs or AGPL/GPL application obligations.
 Assess transitive/native codec terms too; do not assume a wrapper's license covers bundled binaries or patent questions.
-Potential processing choices are libraries behind adapters, not permission to rewrite parsers.
 PDF manipulation/rendering, HEIC/WebP support, QR decoding, RAR, and metadata inspection need explicit acceptance fixtures.
-Windows uses qpdf 12.4.2 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
+Windows uses qpdf 12.4.3 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
 and MIT-licensed PDFsharp 6.2.4 for image PDFs. PDFsharp 6.5.0 required licensing at runtime.
 Magick.NET runs with a raster coder allowlist and denies external delegates.
 The bundled native codecs' LGPL redistribution requirements remain a release dependency.
@@ -143,8 +141,10 @@ Keep the app functional without the developer SDK or ad hoc dependencies inherit
 The Windows installer is per-user with no routine elevation, supports upgrades/uninstall, and keeps data outside installation.
 Each version registers its own SHA-256 receipt for its component selection, directory names and file digests.
 Setup checks staged content before publication and can repair missing entries from an identical package.
+Setup runs the staged self-check, registers the new version and keeps one receipt-verified predecessor.
+Pruning requires a registered uninstaller hash and an unchanged, unlinked tree with no extra entries. An interruption leaves evidence.
 Uninstall retains modified and unrelated files. Multiple receiptless legacy versions require manual reconciliation.
-Test interrupted/failed upgrades and recovery; do not invent a separate custom update cryptosystem or advertise untested rollback.
+The Office child suppresses Python bytecode writes into its installation. Owner preferences and exports live outside version folders.
 
 ## Update trust and release pipeline
 
@@ -152,11 +152,10 @@ NetSparkle Strict verifies the detached appcast. Bouncy Castle verifies its stan
 The signed enclosure binds Windows x64, channel, edition, minimum OS, version, length and SHA-256.
 Setup must also match the expected product, embedded edition and version under a read lock.
 The embedded capability contract bounds a download to 1 GiB, connection to 30 seconds, stalled reads to
-90 seconds and the transfer to two hours. Stream to a unique file and reserve 64 MiB beyond the advertised length.
-The opt-in startup and manual paths require download/install consent. Restart after successful idle installation.
-Core and Office have separate compatible targets. Isolated builds alone can read a local signed fixture feed.
+90 seconds and the transfer to two hours. Reserve four installer lengths plus 256 MiB for download and staging.
+Startup and daily checks share one opt-in. Manual and automatic checks require download/install consent and idle installation.
+Full Setup retains the Office identifier. Legacy Core requires a newer manual installer. Only isolated builds can use local fixture feeds.
 Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
-Local inspection emits a SHA-256 receipt report, exact identity, package sizes and release-note input.
 
 Mac promotion validates the canonical receipt, nested signatures and prior executable, then exchanges ~/Applications/Tabrilo.app on the same volume.
 Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
@@ -164,15 +163,17 @@ The sandboxed background worker verifies its sealed LibreOffice.bundle before la
 The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
 After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
 A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
-Mac wheel composition uses one AppKit material and an independent drag receiver. WPF keeps color-only wheel tokens and its accepted rendering path.
 
-PRs and pushes to main run Windows build/test and the manual-build C# CodeQL analysis.
-Main can also build and self-check an unsigned payload in the runner workspace.
-Future release automation requires a reviewed commit, validated packages, trusted signing and explicit promotion.
-Keep the signing script inactive in CI until the release workflow is approved.
+Windows PR CI builds and inspects a full unsigned installer. Stable delivery pins the Pages feed, versioned GitHub asset and one repository storage hop.
+Public preparation requires a protected draft workflow on an approved commit, one signed asset per platform, and a download-back verification of each asset and installed update.
+The Windows helper signs and timestamps locally. Production automation, feeds and keys await separate approval.
+Windows pins the cache directory and gives each transfer a kernel delete-on-close handle through verification and consent.
+For Setup launch it records the file ID, size and digest in HKCU, then exchanges the delete handle for a read lock.
+Recovery exclusively opens the recorded regular file, verifies its identity and hash and deletes by handle. Ambiguous files remain.
+Unsigned package previews carry no production authority. Seal final signed native outputs with their signed verification records
+and bound upgrade/export receipts. Protected draft validation independently checks the feeds, package signatures and approved manifest digest.
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
 Never run untrusted contributor code in a privileged pull_request_target/signing job. Do not attach secrets to ordinary CI artifacts.
-Dependabot checks the root solution and central NuGet versions, plus workflows.
 Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their
 pinned origins, digests and license terms in the dependency inventory.
 
@@ -215,7 +216,7 @@ The background worker checks cancellation between bounded tiles and releases its
 
 Windows renders static DOCX/PPTX through a local LibreOffice profile with disabled macros and
 active content. The bounded worker rejects linked external resources, validates qpdf output and
-opens it with Windows.Data.Pdf. The optional MSI administrative image includes upstream notices.
+opens it with Windows.Data.Pdf. Setup includes the verified MSI image and upstream notices. The app verifies the private launcher and worker.
 Editable PDF-to-DOCX/PPTX needs a reconstruction engine and layout acceptance.
 
 ## Validation and operations

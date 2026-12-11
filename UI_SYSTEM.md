@@ -1,7 +1,7 @@
 # Tabrilo UI system
 
-Windows functionality is owner-accepted. Use the shared identity, geometry and native controls on Mac.
-The owner approved glass on macOS. STATUS.md identifies the reviewed builds and physical desktop evidence.
+The owner accepted the installed Windows 0.2.8 readability build and native Mac glass appearance.
+Preserve caption surfaces, highlights, type, blur, wheel geometry, speed and gestures. STATUS.md separates appearance from functional checks.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
 ## Visual identity
@@ -37,8 +37,13 @@ Keyboard invocation briefly settles the foreground unless Reduce Motion is on. T
 Each sector shows an original 24-unit vector and a short label. Accessibility exposes the full semantic command name.
 The light, dark and wheel dictionaries in shared/design/tokens.json contain colors. Material metrics live under material.
 wheel-icons.json supplies the platform-independent strokes. Opaque document canvases preserve the file's own colors.
-The WPF mapping shares geometry, command art and state hierarchy. Windows 10 needs an opaque fallback.
-DWM system backdrop types begin at Windows 11 build 22621. Material choice and native Explorer acceptance belong to the Windows pass.
+WPF uses the shared geometry, strokes and labels. A clipped display-only HWND hosts a native composition island with DesktopAcrylicController.
+The acrylic island attaches before the first visible frame, after input shields are ready.
+Native tint and luminosity allow background color through the center and sectors. Selection and labels remain separate WPF artwork.
+On glass, a compact theme-colored surface behind each caption keeps its text and icon sharp over light or dark content.
+The center uses the same treatment. The sector and disk opacities stay unchanged. Settings reports the last material decision. Check composed desktop pixels and actual held-file gestures for acceptance.
+The WPF OLE wheel owns input. High contrast, reduced transparency, unavailable composition and a refused backdrop use the solid palette.
+The app carries the Windows App SDK composition runtime and supports this material path on Windows 10.
 System appearance is the default; users can select Light or Dark.
 
 ## Typography and geometry

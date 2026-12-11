@@ -17,7 +17,7 @@ url=$(plutil -extract "assets.$component.url" raw -o - "$manifest")
 hash=$(plutil -extract "assets.$component.sha256" raw -o - "$manifest")
 case "$component" in
     sparkle) archive="$cache/sparkle-2.10.1.tar.xz";;
-    office) archive="$cache/LibreOffice_26.8.3_MacOS_aarch64.dmg";;
+    office) archive="$cache/LibreOffice-$hash.dmg";;
     *) exit 2;;
 esac
 fetch_verified() {
@@ -27,11 +27,7 @@ fetch_verified() {
 if [ ! -f "$archive" ]; then
     if ! fetch_verified "$url"; then
         [ "$component" = office ] || exit 1
-        version=$(plutil -extract assets.office.version raw -o - "$manifest")
-        file="LibreOffice_${version}_MacOS_aarch64.dmg"
-        # TDF's versioned archive and one of its listed HTTPS mirrors serve the same pinned image.
-        fetch_verified "https://downloadarchive.documentfoundation.org/libreoffice/old/$version/mac/aarch64/$file" ||
-            fetch_verified "https://mirror.faigner.de/tdf/libreoffice/_testing_/${version%.*}/mac/aarch64/$file"
+        fetch_verified "$(plutil -extract assets.office.archiveURL raw -o - "$manifest")"
     fi
     mv "$work/download" "$archive"
 fi
@@ -44,6 +40,10 @@ else
     hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/volume" "$archive"
     mounted=1
     codesign --verify --strict -R='anchor apple generic and identifier "org.libreoffice.script" and certificate leaf[subject.OU] = "7P5S3ZLCN7"' "$work/volume/LibreOffice.app"
-    grep -qx 'buildid=861effc5289d539f15c4c18d1ba8579ffd78728b' "$work/volume/LibreOffice.app/Contents/Resources/versionrc"
+    lipo "$work/volume/LibreOffice.app/Contents/MacOS/soffice" -verify_arch arm64
+    revision=$(sed -nE 's/^buildid=([0-9a-f]{40})$/\1/p' "$work/volume/LibreOffice.app/Contents/Resources/versionrc")
+    expected=$(plutil -extract assets.office.sourceCommit raw -o - "$manifest")
+    printf 'Verified TDF arm64 code signature. Renderer source revision: %s\n' "$revision"
+    [ -n "$revision" ] && [ "$revision" = "$expected" ] || { echo "Renderer and source record disagree" >&2; exit 1; }
     ditto "$work/volume/LibreOffice.app" "$destination/LibreOffice.app"
 fi

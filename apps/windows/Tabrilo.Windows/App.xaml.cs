@@ -20,7 +20,7 @@ public partial class App : Application
         var version = assembly.GetName().Version!.ToString(3);
         var revision = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+');
         var commit = revision is [_, var hash] && hash.Length >= 8 ? hash[..8] : "local";
-        return $"Tabrilo · {version} · {Metadata("Flavor")} · {Metadata("Channel")} · {commit}";
+        return $"Tabrilo · {version} · {Metadata("Channel")} · {commit}";
     }
 
     protected override void OnExit(ExitEventArgs e) { instance?.Dispose(); base.OnExit(e); }
@@ -29,7 +29,7 @@ public partial class App : Application
     {
         base.OnStartup(args);
 #if ISOLATED_ACCEPTANCE
-        if (args.Args is ["--isolated-feed", var isolatedFolder])
+        if (args.Args is ["--isolated-feed", var isolatedFolder, ..])
             Updates.IsolatedFolder = Path.GetFullPath(isolatedFolder);
         if (args.Args is ["--exercise-installed-update", var feedDirectory])
         {
@@ -41,6 +41,12 @@ public partial class App : Application
         {
             var ready = Commands.All.Count > 0 &&
                 File.Exists(Path.Combine(AppContext.BaseDirectory, "tools", "qpdf", "qpdf.exe"));
+            if (ready && Metadata("Flavor") == "office")
+            {
+                try { Tabrilo.Processing.OfficeRenderer.ValidateBundle(); }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                { ready = false; }
+            }
             Shutdown(ready ? 0 : 1);
             return;
         }
@@ -58,6 +64,10 @@ public partial class App : Application
         }
         InputPaths = args.Args.Length > 0 && args.Args[0].StartsWith("--", StringComparison.Ordinal)
             ? [] : args.Args.Where(Path.IsPathFullyQualified).ToArray();
+#if ISOLATED_ACCEPTANCE
+        if (Updates.IsFixture && args.Args is ["--isolated-feed", _, var input] && Path.IsPathFullyQualified(input))
+            InputPaths = [input];
+#endif
         MainWindow = new MainWindow();
         MainWindow.Show();
     }
@@ -68,15 +78,14 @@ public partial class App : Application
         try
         {
             using var updates = Updates.OpenIsolated(directory);
+            InstallerReceipt.Recover(Path.Combine(directory, "Updates"));
             var available = await updates.CheckAsync(default) ?? throw new InvalidDataException("Expected an upgrade.");
-            var setup = await updates.DownloadAsync(available, directory, default);
-            try
+            using (var setup = await updates.DownloadAsync(available, directory, default))
             {
                 using var install = await updates.StartInstallerAsync(available, setup, default, unattendedTest: true);
                 await install.WaitForExitAsync();
                 Shutdown(install.ExitCode);
             }
-            finally { File.Delete(setup); }
         }
         catch (Exception error)
         {

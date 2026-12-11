@@ -35,7 +35,7 @@ function New-TabriloInstaller([string] $payload, [string] $output, [string] $ver
     ) | Set-Content -LiteralPath $manifest -Encoding utf8BOM
 
     $flavor = if ($includeOffice) { 'office' } else { 'core' }
-    $installer = Join-Path $output "$kind-$Version-win-x64-$flavor-Setup.exe"
+    $installer = Join-Path $output "$kind-$Version-win-x64-Setup.exe"
     $arguments = @('/V3', "/DPRODUCT_ID=$kind", "/DAPP_VERSION=$Version", "/DPAYLOAD=$payload",
         "/DOUTPUT=$installer", "/DDELETE_MANIFEST=$manifest", "/DRECEIPT_HASH=$receiptHash",
         "/DRECEIPT_HELPER=$helper", "/DFLAVOR=$flavor", (Join-Path $TabriloRoot 'packaging/windows/Tabrilo.nsi'))

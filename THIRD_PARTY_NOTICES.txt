@@ -5,30 +5,33 @@ the locked NuGet packages, the qpdf release, .NET runtime notices and the NSIS
 COPYING file. Exact versions and asset SHA-256 digests are in shared/dependencies.json.
 NuGet package content hashes and transitive dependencies are in packages.lock.json.
 
-Magick.NET 15.1.0, copyright Dirk Lemstra. Apache-2.0 wrapper.
+Magick.NET 15.1.2, copyright Dirk Lemstra. Apache-2.0 wrapper.
 The upstream Notice.txt supplies the bundled ImageMagick and native codec terms.
 The vendor's native builds are tracked at https://github.com/dlemstra/Magick.Native.
 The native bundle includes LGPL components. Review corresponding source and
 relinking requirements before redistribution outside local development.
 
 PDFsharp 6.2.4, copyright empira Software GmbH, MIT. It includes the public-domain
-BigGustave PNG reader. SharpCompress 0.50.9, copyright Adam Hathcock, MIT.
+BigGustave PNG reader. SharpCompress 0.50.12, copyright Adam Hathcock, MIT.
 ZXing.Net 0.16.11 and ZXing are licensed under Apache-2.0.
 NetSparkleUpdater 3.1.0, MIT, uses Chaos.NaCl. See the upstream NaCl license.
 BouncyCastle.Cryptography 2.7.0, copyright 2000-2026 The Legion of the Bouncy
-Castle Inc., MIT. Its complete license accompanies both editions.
-qpdf 12.4.2, copyright Jay Berkenbilt and Manfred Holger, Apache-2.0.
+Castle Inc., MIT. Its complete license accompanies the Windows package.
+qpdf 12.4.3, copyright Jay Berkenbilt and Manfred Holger, Apache-2.0.
 The vendor's Windows distribution includes Microsoft C/C++ runtime binaries.
 NSIS 3.13 installer code uses the licenses supplied in the NSIS COPYING file.
-The published self-contained .NET Desktop 10.0.15 runtime includes Microsoft and
+The published self-contained .NET Desktop 10.0.16 runtime includes Microsoft and
 third-party components. See the upstream runtime license and third-party notices.
 Windows.Data.Pdf is a system component supplied by Windows.
 Vortice.Direct3D11, DirectX and DXGI 3.8.3 and Vortice.Mathematics 2.1.0
 provide managed bindings to Windows graphics APIs. SharpGen.Runtime and
 SharpGen.Runtime.COM 2.4.2-beta are the locked dependencies of those bindings.
-The three upstream MIT license texts accompany both editions.
+The three upstream MIT license texts accompany the Windows package.
 
-Optional local Office builds include LibreOffice 26.8.3 by The Document Foundation.
+The self-contained Windows App SDK Interactive Experiences 2.7.0 and Base 2.7.0
+are distributed under Microsoft's Windows App SDK license. The installer includes their license texts.
+
+Windows packages include LibreOffice 26.8.3 by The Document Foundation.
 See tools/office/license.txt, LICENSE.html, NOTICE and CREDITS.fodt for the
 MPL-2.0 and bundled component terms. Review source availability and redistribution
 obligations before distributing this development build.
@@ -38,7 +41,7 @@ Tabrilo macOS Apple Silicon review components
 See shared/macos-dependencies.json for the upstream Mac payloads and hashes.
 Tabrilo includes Sparkle 2.10.1 (MIT and included third-party notices),
 libarchive 3.8.11 (upstream COPYING), libwebp 1.6.0 with libsharpyuv
-(BSD and accompanying PATENTS), and the qpdf 12.4.2 macOS command and library
+(BSD and accompanying PATENTS), and the qpdf 12.4.3 macOS command and library
 (Apache-2.0 and accompanying terms). The package includes their notices.
 The Sparkle downloader is rebuilt from its pinned source with a redirect restriction.
 macOS supplies its own platform frameworks and zlib.

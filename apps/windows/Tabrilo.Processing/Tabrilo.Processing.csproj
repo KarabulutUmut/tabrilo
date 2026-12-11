@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Tabrilo.Tests" />
+    <InternalsVisibleTo Include="Tabrilo" />
     <ProjectReference Include="../Tabrilo.Core/Tabrilo.Core.csproj" />
     <PackageReference Include="Magick.NET-Q8-x64" />
     <PackageReference Include="PDFsharp" />

@@ -1,0 +1,44 @@
+name: Prepare an approved draft
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run:
+        description: Run containing the separately approved signed-candidate artifact
+        required: true
+        type: string
+permissions: {}
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main' && github.repository == 'KarabulutUmut/tabrilo' && vars.TABRILO_DRAFT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: release-draft
+    permissions:
+      contents: write
+      actions: read
+    concurrency: release-draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-candidate
+          run-id: ${{ inputs.artifact_run }}
+          github-token: ${{ github.token }}
+          path: approved-input
+      - name: Validate native evidence and stage the two approved assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TABRILO_APPROVED_RELEASE_COMMIT: ${{ vars.TABRILO_APPROVED_RELEASE_COMMIT }}
+          TABRILO_APPROVED_MANIFEST_SHA256: ${{ vars.TABRILO_APPROVED_MANIFEST_SHA256 }}
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I scripts/validate-draft.py approved-input "$GITHUB_SHA"
+          version="$(jq -er .version shared/contracts/release.json)"
+          tag="v$version"
+          # Require a separately authorized tag pointing to the exact reviewed source.
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          gh release create "$tag" --verify-tag --draft --title "Tabrilo $version" --notes-file approved-input/release-notes.txt \
+            "approved-input/Tabrilo-$version-win-x64-Setup.exe" "approved-input/Tabrilo-$version-macos-arm64.zip"

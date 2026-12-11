@@ -12,7 +12,7 @@ $receipt = Get-Item "$payload/payload.receipt"
 $digest = (Get-FileHash -LiteralPath $setup.FullName).Hash
 $expected = (Get-Content -LiteralPath "$($setup.FullName).sha256" -Raw).Trim()
 $identityPattern = if ($id.channel -eq 'isolated-test') { 'Tabrilo-Isolated(?:-[a-f0-9]{12})?' } else { 'Tabrilo' }
-$suffix = [regex]::Escape("-$($id.version)-win-x64-$($id.flavor)-Setup.exe")
+$suffix = [regex]::Escape("-$($id.version)-win-x64-Setup.exe")
 if ($setup.Name -cnotmatch "^(?<product>$identityPattern)$suffix$") { throw 'Setup filename differs from the package identity.' }
 $description = "$($Matches.product) Windows x64 $($id.flavor) installer"
 if ($expected -ne "$digest  $($setup.Name)" -or (Get-Content $receipt.FullName -TotalCount 1) -ne $id.flavor -or
@@ -32,7 +32,7 @@ $result = [ordered]@{ identity = $id; executable = $app.FullName; installer = $s
     sha256 = $digest; installerBytes = $setup.Length
     payloadBytes = (Get-ChildItem -LiteralPath $payload -Recurse -File | Measure-Object Length -Sum).Sum
     receiptSha256 = (Get-FileHash $receipt.FullName).Hash; blockedMaterials = $blocked
-    releaseNotesInput = "Review $($id.version), $($id.flavor), Windows x64 build 19041+, commit $($id.sourceCommit)."
+    releaseNotesInput = "Tabrilo $($id.version), Windows x64 build 19041+, commit $($id.sourceCommit)."
     selfCheckExit = $process.ExitCode }
 $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $setup.DirectoryName 'review.json')
 $result | ConvertTo-Json -Depth 5

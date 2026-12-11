@@ -1,0 +1,83 @@
+name: Coordinated package rehearsal
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, platform: windows }
+          - { os: macos-15, platform: macos }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        if: runner.os == 'Windows'
+        with:
+          global-json-file: global.json
+      - name: Inspect the complete Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v=(Get-Content -Raw shared/contracts/release.json|ConvertFrom-Json).version
+          ./scripts/restore-tools.ps1 -Office -Installer -Validation
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/package.ps1 -Version $v
+          if ($LASTEXITCODE) { exit 1 }
+          $exe=@(Get-ChildItem artifacts/package/local -Recurse -Filter '*-Setup.exe')
+          if ($exe.Count -ne 1) { throw 'Unexpected Setup count.' }
+          ./scripts/prepare-release.ps1 -Installer $exe[0].FullName
+          if ($LASTEXITCODE) { exit 1 }
+          python -I scripts/release-candidate.py inspect windows "$($exe[0].DirectoryName)/review.json" $env:GITHUB_SHA windows.json
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/test-package-signatures.ps1 -Review "$($exe[0].DirectoryName)/review.json"
+          if ($LASTEXITCODE) { exit 1 }
+          python -I scripts/release-candidate.py verify windows windows.json
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet --info > toolchain.txt
+      - name: Inspect the complete Apple Silicon ZIP and offline exports
+        if: runner.os == 'macOS'
+        env:
+          TABRILO_COORDINATED: '1'
+        run: |
+          set -eu
+          sh apps/macos/package.sh
+          python3 -I scripts/release-candidate.py inspect macos "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json" "$GITHUB_SHA" macos.json
+          sh apps/macos/test-package-signatures.sh "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json"
+          python3 -I scripts/release-candidate.py verify macos macos.json
+          xcodebuild -version > toolchain.txt
+          sw_vers >> toolchain.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rehearsal-${{ matrix.platform }}
+          path: |
+            ${{ matrix.platform }}.json
+            toolchain.txt
+            signature-test.json
+          retention-days: 7
+          if-no-files-found: error
+  preview:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: rehearsal-*
+          path: receipts
+      - run: python3 -I scripts/release-candidate.py join receipts/rehearsal-windows/windows.json receipts/rehearsal-macos/macos.json "$GITHUB_SHA" candidate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-preview
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7

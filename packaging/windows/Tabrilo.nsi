@@ -73,6 +73,13 @@ Section "Tabrilo"
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
     File /oname=PayloadReceipt.exe "${RECEIPT_HELPER}"
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\PayloadReceipt.exe" guard "$VersionPath"' $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        SetErrorLevel 2
+        Abort "Linked installation folders are unsupported."
+    ${EndIf}
     ; Old packages embedded one deletion list. A single legacy version can use its
     ; own uninstaller after receipt-backed versions have been removed.
     StrCpy $3 0
@@ -125,6 +132,12 @@ legacyChecked:
         Goto failed
     ${EndIf}
     ExecWait '"$PLUGINSDIR\PayloadReceipt.exe" check "$Stage" ${RECEIPT_HASH}' $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        Goto failed
+    ${EndIf}
+    ; Exercise the verified replacement before changing registration or retiring any predecessor.
+    ExecWait '"$Stage\Tabrilo.exe" --self-check' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
         Goto failed
@@ -183,6 +196,11 @@ registered:
     WriteRegStr HKCU "${PREFS}" "Version" "${APP_VERSION}"
     ${If} ${Errors}
         Goto failed
+    ${EndIf}
+    ExecWait '"$PLUGINSDIR\PayloadReceipt.exe" retain "${PRODUCT_ID}" "${APP_VERSION}" "$Previous"' $0
+    ${If} ${Errors}
+    ${OrIf} $0 != 0
+        WriteRegStr HKCU "${PREFS}" "RetentionReport" "Retention incomplete. Inspect the registered versions."
     ${EndIf}
     Goto complete
 
