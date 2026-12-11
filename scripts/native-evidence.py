@@ -38,6 +38,10 @@ def inspect_inventory(path, platform):
                     "tools/office/CREDITS.fodt", "licenses/microsoft.windowsappsdk.interactiveexperiences-license.txt",
                     "licenses/microsoft.windowsappsdk.base-license.txt"]
         require(files["licenses/materials.json"] == sha(ROOT / "packaging/materials.json"), "material drift")
+        runtime = read(ROOT / "packaging/materials.json")["components"]["runtime"]
+        for exceptions in runtime["exceptions"].values():
+            required.extend(exceptions)
+        require(files["licenses/THIRD_PARTY_NOTICES.txt"] == sha(ROOT/"THIRD_PARTY_NOTICES.txt"), "notice drift")
     else:
         required = ["Contents/MacOS/Tabrilo", "Contents/Helpers/qpdf/bin/qpdf", "Contents/Helpers/TabriloWebP",
                     "Contents/MacOS/TabriloArchiveReader",
@@ -47,6 +51,8 @@ def inspect_inventory(path, platform):
                       "qpdf-NOTICE.txt", "THIRD_PARTY_NOTICES.txt", "LibreOffice-macos-sources.json")]
         prefix = "Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.bundle/Contents/"
         required += [prefix + name for name in ("MacOS/soffice", "Resources/LICENSE", "Resources/NOTICE")]
+        require(files["Contents/Resources/licenses/THIRD_PARTY_NOTICES.txt"] == sha(ROOT/"THIRD_PARTY_NOTICES.txt"),
+                "notice drift")
     keys = {key.casefold() for key in files} if win else set(files)
     for name in required:
         require((name.casefold() if win else name) in keys, "missing package file " + name)

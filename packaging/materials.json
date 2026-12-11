@@ -19,7 +19,19 @@
       "required": "Review Sparkle framework notices, patched downloader sources and build instructions. Preserve nested code signatures."
     },
     "nuget": { "inventory": "licenses/components.json", "digests": "SHA-512 of each signed .nupkg. Compare NuGet contentHash separately with packages.lock.json.", "status": "recorded" },
-    "runtime": { "origin": "Microsoft .NET and WindowsDesktop x64 runtime packs", "version": "10.0.16", "inventory": "licenses/components.json", "status": "recorded" },
+    "runtime": {
+      "origin": "Microsoft .NET and WindowsDesktop x64 runtime packs", "version": "10.0.16",
+      "inventory": "licenses/components.json", "status": "blocked",
+      "mapping": "https://github.com/dotnet/core/blob/main/license-information-windows.md",
+      "exceptions": {
+        "https://dotnet.microsoft.com/en-us/dotnet_library_license.htm": [
+          "coreclr.dll", "Microsoft.DiaSymReader.Native.amd64.dll", "PresentationNative_cor3.dll",
+          "vcruntime140_cor3.dll", "wpfgfx_cor3.dll"
+        ],
+        "https://learn.microsoft.com/en-us/legal/windows-sdk/license": ["D3DCompiler_47_cor3.dll"]
+      },
+      "required": "Review per-binary terms, recipient protections and indemnity. Confirm Windows SDK redistribution coverage and preserve notices. Review the separate Office and qpdf CRT copies independently."
+    },
     "windows-app-sdk": {
       "version": "2.7.0", "status": "blocked", "inventory": "licenses/components.json",
       "terms": "Microsoft Windows App SDK license section 3",
