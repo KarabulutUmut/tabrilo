@@ -58,8 +58,9 @@ try {
    $found=@($items|Where-Object {$_.Current.Name -in 'sample','sample.heic'});if($found.Count -eq 1){$found[0]} }
  $box=$row.Current.BoundingRectangle;$x=[int]($box.Left+$box.Width/2);$y=[int]($box.Top+$box.Height/2)
  $dx=[int]($dst.Left+$dst.Width*0.85);$dy=[int]($dst.Top+$dst.Height*0.78)
- if((RootAt $x $y) -ne $src.HWND -or (RootAt $dx $dy) -ne $dst.HWND){throw 'Explorer source or receiving content is occluded.'}
+ Wait-Until { (RootAt $x $y) -eq $src.HWND -and (RootAt $dx $dy) -eq $dst.HWND } | Out-Null
  Position $x $y
+ if((RootAt $x $y) -ne $src.HWND -or (RootAt $dx $dy) -ne $dst.HWND){throw 'Explorer source or receiving content is occluded.'}
  [HeldDrop]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
  try {
   Position ($x+18) ($y+8);Position ($x+36) ($y+24)
@@ -72,7 +73,7 @@ try {
   Position $dx $dy
  }finally{[HeldDrop]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
  Start-Sleep -Milliseconds 700
- Wait-Until { !$([Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$query)) } | Out-Null
+ Wait-Until { $null -eq [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$query) } | Out-Null
  if((Get-FileHash $file).Hash -cne $hash -or @(Get-ChildItem $receiving -Force).Count -or @(Get-ChildItem $source -Force).Count -ne 1){throw 'Acquired outside release changed files.'}
  Write-Output "PASS $Phase. Real receiving directory empty, no output, source SHA-256 $hash."
 }finally{

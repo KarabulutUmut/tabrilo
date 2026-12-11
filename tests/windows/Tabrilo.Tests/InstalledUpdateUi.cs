@@ -94,6 +94,18 @@ internal static class InstalledUpdateUi
         using (var jpg = new System.Drawing.Bitmap(Directory.GetFiles(evidence,"overlap*.jpg").Single()))
             if (jpg.Width < 1 || jpg.Height < 1) throw new IOException("Wheel result unreadable.");
         Console.WriteLine("Installed keyboard wheel published one decoded JPEG during a stalled signed-feed check.");
+        if (hosted)
+        {
+            // The final job notice stays above other apps at the bottom right, over the receiver.
+            // Wait for Details so Dismiss cannot target the preceding in-progress notification.
+            AutomationElement? Notice() => AutomationElement.RootElement.FindFirst(TreeScope.Children, Named("Tabrilo"));
+            await Wait(() => {
+                try { return Notice()?.FindFirst(TreeScope.Descendants, Named("Details")) != null; }
+                catch (ElementNotAvailableException) { return false; } // Progress notice just closed.
+            });
+            await Invoke("Tabrilo", "Dismiss");
+            await Wait(() => Notice() == null);
+        }
         await Invoke("Home","Settings");
         await Invoke("Home","Cancel update check or download");
         await Wait(() => Home().FindFirst(TreeScope.Descendants, Named("Update cancelled.")) != null);
@@ -116,9 +128,7 @@ internal static class InstalledUpdateUi
                 if (old.HasExited) throw new IOException("The installed app exited before update consent.");
                 old.Refresh();
                 peakPrivate = Math.Max(peakPrivate, old.PeakPagedMemorySize64);
-                if (old.MainWindowHandle == IntPtr.Zero) continue;
-                var main = AutomationElement.FromHandle(old.MainWindowHandle);
-                var dialog = main.FindFirst(TreeScope.Descendants, match) ??
+                var dialog = Home().FindFirst(TreeScope.Descendants, match) ??
                     AutomationElement.RootElement.FindFirst(TreeScope.Children, match);
                 var yes = dialog?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "6"));
                 if (yes is null) continue;
