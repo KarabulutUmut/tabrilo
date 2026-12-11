@@ -21,6 +21,8 @@ public static class HeldDrop {
  [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
  [DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+ [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w,int command);
+ [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int width,int height,uint flags);
  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint flags);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -30,19 +32,59 @@ $null=[HeldDrop]::SetProcessDPIAware()
 $screen=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $shell=New-Object -ComObject Shell.Application
 $owned=@()
-function Wait-Until($condition){$watch=[Diagnostics.Stopwatch]::StartNew();do{ $value=& $condition;if($value){return $value};Start-Sleep -Milliseconds 100 }while($watch.Elapsed.TotalSeconds -lt 12);throw 'Timed out waiting for the native shell or wheel.'}
+function Wait-Until($condition){
+ $watch=[Diagnostics.Stopwatch]::StartNew()
+ do{ $value=& $condition;if($value){return $value};Start-Sleep -Milliseconds 100 }while($watch.Elapsed.TotalSeconds -lt 12)
+ throw "Timed out waiting for $condition"
+}
 function Position($x,$y){$null=[HeldDrop]::SetCursorPos($x,$y);Start-Sleep -Milliseconds 150}
 function RootAt($x,$y){[HeldDrop]::GetAncestor([HeldDrop]::WindowFromPoint([HeldDrop+Point]::new($x,$y)),2)}
+function Arrange-ExplorerPair {
+ # UI Automation can reactivate Settings. Raise just our two shell windows together,
+ # then return them to the normal z-order before any mouse input or wheel appears.
+ $width=[int]($screen.Width/2)
+ foreach($after in -1,-2){
+  foreach($window in $dst,$src){
+   $left=if($window.HWND -eq $src.HWND){$screen.Left}else{$screen.Right-$width}
+   if(![HeldDrop]::SetWindowPos([IntPtr]$window.HWND,[IntPtr]$after,$left,$screen.Top,$width,($screen.Height-32),0x50)){
+    throw 'Could not position the two isolated Explorer windows.'
+   }
+  }
+ }
+ $null=[HeldDrop]::SetForegroundWindow([IntPtr]$src.HWND)
+}
+function Get-VisibleDropPoints {
+ $items=$ui.FindAll([Windows.Automation.TreeScope]::Descendants,$listItems)
+ $found=@($items|Where-Object {$_.Current.Name -in 'sample','sample.heic'})
+ if($found.Count -ne 1 -or $found[0].Current.IsOffscreen){return}
+ # A Details row can extend beyond the visible columns. Start inside the file name.
+ $box=$found[0].Current.BoundingRectangle
+ if($box.IsEmpty -or $box.Width -lt 8 -or $box.Height -lt 4){return}
+ $x=[int]($box.Left+[Math]::Min(42.0,$box.Width/2));$y=[int]($box.Top+$box.Height/2)
+ $dx=[int]($dst.Left+$dst.Width*0.85);$dy=[int]($dst.Top+$dst.Height*0.68)
+ $from=RootAt $x $y
+ $to=RootAt $dx $dy
+ if($from -eq $src.HWND -and $to -eq $dst.HWND){
+  return [pscustomobject]@{x=$x;y=$y;dx=$dx;dy=$dy}
+ }
+ $geometry="Source $x,$y ($from/$($src.HWND)) receiver $dx,$dy ($to/$($dst.HWND))"
+ if($script:lastGeometry -ne $geometry){Write-Host $geometry;$script:lastGeometry=$geometry}
+}
 try {
  foreach($dir in $source,$receiving){
   Start-Process explorer.exe -ArgumentList ('/n,"'+$dir+'"') -WindowStyle Hidden
   $w=Wait-Until { $matches=@($shell.Windows()|Where-Object {$_.Document.Folder.Self.Path -eq $dir});if($matches.Count -eq 1){$matches[0]} }
   $owned+= $w
-  $w.Width=[int]($screen.Width/2);$w.Height=$screen.Height-32
-  $w.Left=if($dir -eq $source){$screen.Left}else{$screen.Left+$screen.Width-$w.Width};$w.Top=$screen.Top
+  $null=[HeldDrop]::ShowWindow([IntPtr]$w.HWND,9)
   $w.Visible=$true;$w.Document.CurrentViewMode=4
  }
  $src,$dst=$owned
+ if($src.HWND -eq $dst.HWND){throw 'Explorer did not open independent windows.'}
+ $ui=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]$src.HWND)
+ $listItems=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+ Arrange-ExplorerPair
+ $null=Wait-Until {Get-VisibleDropPoints}
+ Write-Output "Both $Phase shell targets visible."
  if($Phase -eq 'checking'){
   # Signal only after both windows exist. The app writes checking on the new feed request.
   $marker=Join-Path $Work 'isolated-feed/checking'
@@ -50,15 +92,10 @@ try {
   $null=New-Item -ItemType File -Path "$folder/ready"
   Wait-Until {Test-Path -LiteralPath $marker} | Out-Null
  }
- $null=[HeldDrop]::SetForegroundWindow([IntPtr]$dst.HWND)
- $null=[HeldDrop]::SetForegroundWindow([IntPtr]$src.HWND)
- $ui=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]$src.HWND)
- $row=Wait-Until { $items=$ui.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new(
-   [Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem))
-   $found=@($items|Where-Object {$_.Current.Name -in 'sample','sample.heic'});if($found.Count -eq 1){$found[0]} }
- $box=$row.Current.BoundingRectangle;$x=[int]($box.Left+$box.Width/2);$y=[int]($box.Top+$box.Height/2)
- $dx=[int]($dst.Left+$dst.Width*0.85);$dy=[int]($dst.Top+$dst.Height*0.78)
- Wait-Until { (RootAt $x $y) -eq $src.HWND -and (RootAt $dx $dy) -eq $dst.HWND } | Out-Null
+ Arrange-ExplorerPair
+ $points=Wait-Until {Get-VisibleDropPoints}
+ $x,$y,$dx,$dy=$points.x,$points.y,$points.dx,$points.dy
+ Write-Output "Dragging during $Phase from $x,$y to receiving folder at $dx,$dy."
  Position $x $y
  if((RootAt $x $y) -ne $src.HWND -or (RootAt $dx $dy) -ne $dst.HWND){throw 'Explorer source or receiving content is occluded.'}
  [HeldDrop]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
@@ -68,7 +105,9 @@ try {
   $query=[Windows.Automation.AndCondition]::new([Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$AppPid),
     [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Tabrilo actions'))
   $wheel=Wait-Until {[Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$query)}
-  if(!$wheel.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'JPG'))){throw 'Wheel did not acquire the file.'}
+  $jpg=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'JPG')
+  $null=Wait-Until { $wheel.FindFirst([Windows.Automation.TreeScope]::Descendants,$jpg) }
+  Write-Output "Wheel acquired the actual Explorer file during $Phase."
   if($wheel.Current.BoundingRectangle.Contains($dx,$dy)){throw 'Receiving point falls inside the wheel.'}
   Position $dx $dy
  }finally{[HeldDrop]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
