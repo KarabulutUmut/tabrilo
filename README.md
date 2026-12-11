@@ -1,13 +1,25 @@
 # Tabrilo
 
-**Your files. Ready to share.**
+**Drag a file in Explorer or Finder.** Tap **Shift** to convert, **Control** for tools, or **Alt** on Windows and **Option** on Mac for actions.
+Release the key, then drop on an enabled slice. Move back before releasing to change your choice.
+The center, a gap, an outside drop or Escape cancels an acquired drag. Only **Move** changes the source location.
 
-Tabrilo is a native desktop toolkit for working locally with images, PDFs, QR
-codes and archives. The Windows development build uses WPF and .NET 10. The
-macOS app uses Swift and AppKit. Both platforms process user files locally.
+Tabrilo handles images, PDFs, QR codes and archives locally. Word and PowerPoint conversion is included and works offline.
+Drop DOCX or PPTX on PDF, PNG or JPG. New files go beside the originals by default.
 
-Tabrilo is in development and has no approved public release. See
-[STATUS.md](STATUS.md) for verification and remaining acceptance work.
+## First use
+
+No public download is available. The planned 0.3.0 packages are one per platform.
+
+| System | Installation |
+| --- | --- |
+| Windows 10 build 19041+ · x64 | Run the verified Setup as your user, then open Tabrilo from Start. |
+| macOS 15+ · Apple Silicon | Expand the verified ZIP, move Tabrilo.app to ~/Applications and open it. Grant Accessibility for global Finder gestures. |
+
+Keep a verified predecessor and back up your profile before upgrading. Quit Tabrilo from the tray or menu bar before switching builds.
+For temporary recovery, open the retained Windows executable or restore the previous verified Mac app.
+Review builds have no production feed. The first production-configured installation will be manual.
+See [STATUS.md](STATUS.md) for what has been tested. The Windows app uses .NET 10 and WPF. The Mac app uses Swift and AppKit.
 
 ## Windows development
 
@@ -52,23 +64,16 @@ Run `.\scripts\rehearse-update.ps1` for the installed full-to-full update with a
 Set `TABRILO_TEST_UPDATE_UI=1` on an interactive test desktop to exercise both consent dialogs and relaunch.
 Use `.\scripts\test-legacy-migration.ps1 -LegacyInstaller $legacy` with a retained 0.2.0 isolated predecessor.
 
-## First run
+## Working with files
 
-With Tabrilo running, drag files in Explorer and tap a mode key. Shift shows
-formats, Ctrl shows relevant tools, and Alt shows Share, Float, Copy, Move,
-Copy Path and Terminal. Release the key and drop on a slice. Releasing over
-the center, a gap, or outside cancels the wheel. Escape cancels the held drag.
-Ctrl+Space opens the keyboard wheel for Home’s selection. Use arrows and Enter.
-Closing Home keeps the app in the notification area when tray mode is enabled.
-Choose **Quit Tabrilo** from its tray menu before launching another build.
+Ctrl+Space opens the Windows keyboard wheel for Home’s selection. Use arrows and Enter.
+On Mac, select files on Home and choose **Open wheel**. Use arrows and Return.
+Closing Home keeps the app running when background mode is enabled.
 
 Conversions write beside each source. JPG uses a white background and quality
 88 by default. PDF pages render at 150 DPI. Multiple pages or split parts go
 into a new sibling folder. Combined images use full-path order and ask for
 a destination when their parents differ. Jobs is available on request.
-
-Word & PowerPoint conversion — Included, works offline. Drop DOCX or PPTX on PDF, PNG or JPG.
-Setup includes the privately launched LibreOffice engine and its licenses. Editable PDF reconstruction is deferred.
 
 In Redact, drag to draw a mask, drag the mask to move it, or drag a corner to
 resize it. Use Delete to remove the selected region. Copy result processes the
@@ -76,11 +81,6 @@ current edits. Paste into another program and compare it with the lossless PNG
 from Save copy. Development builds show their version and commit in the title.
 
 ## Distribution and updates
-
-No public release is available. The proposed 0.3.0 downloads are a Windows x64 Setup
-(Windows 10 build 19041+, about 622 MB) and an Apple Silicon ZIP (macOS 15+, about 320 MB).
-Open Windows Setup as your user. On Mac expand the ZIP and move Tabrilo.app to ~/Applications.
-The first production-configured installation will be manual on both platforms.
 
 The Windows installer stages each version under the current user's Programs
 folder. Settings and history live in LocalAppData outside that folder.
@@ -101,7 +101,11 @@ Run `./scripts/restore-mac-office-materials.ps1` and `./scripts/restore-codec-ma
 Run `./scripts/restore-mac-native-materials.ps1` for the pinned Mac libraries, updater source, redirect header and patches.
 From the manual Windows CI workflow, select the coordinated option to build both native packages and collect the unpublished preview.
 The candidate-preview artifact contains checksums, both feed previews and the candidate manifest. Production signing remains disabled.
-The native rehearsal receipts also record signatures made with temporary test keys. These cannot promote a preview.
+The native artifacts retain synthetic export hashes, file inventories and test feeds signed with disposable keys.
+Use `python -I scripts/native-evidence.py verify receipts` with both rehearsal directories under `receipts`.
+From a clean checkout after restoring all source caches, run
+`python -I scripts/index-materials.py <fresh-output> <commit> <codec-relink-result/verification.json>`.
+This stages two matching source volumes. Keep the public release disabled pending separate owner approval.
 On the release verification host, use Python 3.11+ with cryptography for the offline Ed25519 checks.
 Run `python -I tests/maintenance/test_release.py` and `python -I tests/maintenance/test_audit.py` without network access.
 Review NSIS against its official release, compiler and stub licenses. Review actionlint against the upstream release and checksum.
@@ -124,8 +128,6 @@ Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. 
 The app includes the signed LibreOffice renderer. DOCX and PPTX export to PDF, PNG and JPG offline on first use.
 Settings → Integration shows renderer health and component notices. Only a conversion starts the sandboxed renderer.
 
-Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
-For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
 The default wheel shortcut is Command-Shift-Space. Settings → Shortcuts changes app/editor bindings and the three mode keys.
 Settings → Integration shows Finder permission and gesture ownership. Grant Accessibility if you want global Finder gestures.
 Open ~/Applications/Tabrilo.app for daily use. Outputs remain beside originals by default.

@@ -108,13 +108,92 @@ def combine(win, mac, commit, dest):
         ET.SubElement(item,"enclosure",attrs)
         ET.indent(root)
         write(dest/(KEYS[r["platform"]]+".preview.xml"),ET.tostring(root, encoding="unicode")+"\n")
-    write(dest/"release-preview.txt", f"Tabrilo {ver} — unpublished review\n\n"
-          f"Windows 10 build 19041+ x64: {rows[0]['asset']} ({rows[0]['bytes']:,} bytes). Run Setup as your user. Open Tabrilo from Start.\n"
-          f"macOS 15+ Apple Silicon: {rows[1]['asset']} ({rows[1]['bytes']:,} bytes). Expand the ZIP and move Tabrilo.app to ~/Applications.\n"
-          "Word and PowerPoint conversion is included and works offline. Quit Tabrilo before switching builds. "
-          "Keep the inspected predecessor and back up your profile before recovery.\n"
-          "Initial production setup will be manual. Review builds do not follow a production feed. "
-          "Publisher identity and first-launch guidance require owner approval. Do not disable system security.\n")
+    write(dest/"release-preview.txt", release_page(rows, commit, preview=True))
+
+
+def release_page(rows, commit, *, preview):
+    version = CONTRACT["version"]
+    windows, mac = rows
+    def link(name):
+        label = f"`{name}`"
+        url = f"https://github.com/{CONTRACT['repository']}/releases/download/v{version}/{name}"
+        return label if preview else f"[{label}]({url})"
+
+    title = f"# Tabrilo {version}"
+    if preview:
+        title += " · Unpublished rehearsal"
+    status = ("> Review only. No live downloads or updates. Setup is unsigned and the Mac app is ad hoc. "
+              "Temporary updater signatures apply only to isolated tests.\n\n" if preview else "")
+    return f"""{title}
+
+{status}Drag a file in Explorer or Finder. Tap **Shift** to convert, **Control** for tools or **Alt / Option** for actions.
+Release the key, then drop on a slice. Drop in the center, in a gap or outside the wheel to cancel. You can move back before you let go.
+
+Work offline with images, PDFs, QR codes and archives. Both downloads include Word and PowerPoint conversion to PDF, PNG and JPG.
+This build also improves cleanup after interrupted Windows update downloads and keeps one verified previous installation.
+
+## Choose your download
+
+| System | File | Size |
+| --- | --- | ---: |
+| Windows 10 build 19041 or newer · x64 | {link(windows['asset'])} | {windows['bytes']:,} bytes |
+| macOS 15 or newer · Apple Silicon | {link(mac['asset'])} | {mac['bytes']:,} bytes |
+
+## First launch
+
+Start with a manual install. Compare SHA-256 with {link('SHA256SUMS')} from a trusted copy before opening either file.
+On Windows, quit Tabrilo, run Setup as your user and open it from Start. On Mac, expand the ZIP and move Tabrilo.app
+to ~/Applications. Grant Accessibility for global Finder gestures. The ad-hoc app is unnotarized. If macOS blocks launch,
+verify provenance before considering Apple's per-app exception. Never override a malware or damage warning.
+
+Conversions create new files beside the originals by default. Only choose Move when you intend to change a file's location.
+For recovery, quit first. Use the retained Windows executable temporarily or restore your previous verified Mac app.
+Keep your profile backup. Review builds have no production feed.
+
+## Verify the files
+
+- Windows build `{windows['build']}` · SHA-256 `{windows['sha256']}`
+- Mac build `{mac['build']}` · SHA-256 `{mac['sha256']}`
+- Source revision `{commit}`
+
+## Matching sources and notices
+
+Keep both source volumes with this release. {link(f'Tabrilo-{version}-materials-office.zip')} contains the Windows renderer sources and build inputs.
+{link(f'Tabrilo-{version}-materials-native.zip')} contains the Mac renderer sources, native libraries, patches, codec link inputs and Tabrilo source.
+See `REBUILD.txt`, `source-index.json` and the licenses shipped with each app. The source volumes are for rebuilding only.
+"""
+
+
+def delivery(windows, macos, sources, output, commit, *, preview):
+    """Prepare notes and material bindings after native signing, or explicitly for a local preview."""
+    version = CONTRACT["version"]
+    names = [f"Tabrilo-{version}-materials-{part}.zip" for part in ("office", "native")]
+    import runpy
+    runpy.run_path(str(ROOT / "scripts/validate-draft.py"))["validate_sources"](sources, commit, version)
+    files = {name: sha(sources / name) for name in names}
+    rows = []
+    for platform, path in zip(KEYS, (windows, macos)):
+        if preview:
+            row = verify_test_receipt(platform, path)
+        else:
+            report = json.loads((path / (platform + "-verification.json")).read_text(encoding="utf-8-sig"))
+            asset = path / f"Tabrilo-{version}-{ASSETS[platform]}"
+            require(report["purpose"] == "signed-draft" and report["assetSHA256"] == sha(asset),
+                    "wrong signed input")
+            row = dict(platform=report["platform"], source=report["source"], version=report["version"],
+                       asset=asset.name, bytes=asset.stat().st_size, build=report["build"], sha256=report["assetSHA256"])
+        require((row["source"], row["version"], row["platform"]) == (commit, version, platform), "mixed release inputs")
+        files[row["asset"]] = row["sha256"]
+        rows.append(row)
+    materials = json.loads((ROOT / "packaging/materials.json").read_text())
+    components = {k: {"volumes": names if k == "libreoffice" else names[1:],
+                      "instructions": "See REBUILD.txt and the shipped notices for " + k + "."}
+                  for k in sorted(set(materials["windows-x64"]["office"] + materials["macos-arm64"]["core"]))}
+    output.mkdir(parents=True, exist_ok=False)
+    write(output / ("release-preview.txt" if preview else "release-notes.txt"), release_page(rows, commit, preview=preview))
+    write(output / "materials-delivery.json", json.dumps(dict(source=commit, version=version, sha256=files,
+          purpose="unsigned-rehearsal" if preview else "signed-draft", components=components), sort_keys=True, indent=2)+"\n")
+    write(output / "SHA256SUMS", "".join(f"{files[name]}  {name}\n" for name in [r["asset"] for r in rows] + names))
 
 
 if __name__ == "__main__":
@@ -133,10 +212,17 @@ if __name__ == "__main__":
     join.add_argument("mac",type=Path)
     join.add_argument("commit")
     join.add_argument("output",type=Path)
+    materials=sub.add_parser("delivery")
+    for field in ("windows", "macos", "sources", "output"):
+        materials.add_argument(field,type=Path)
+    materials.add_argument("commit")
+    materials.add_argument("--preview",action="store_true")
     a=parser.parse_args()
     if a.action=="inspect":
         write(a.output,json.dumps(inspect(a.platform,a.receipt,a.commit),indent=2)+"\n")
     elif a.action=="verify":
         verify_test_receipt(a.platform,a.receipt)
+    elif a.action=="delivery":
+        delivery(a.windows,a.macos,a.sources,a.output,a.commit,preview=a.preview)
     else:
         combine(a.windows,a.mac,a.commit,a.output)

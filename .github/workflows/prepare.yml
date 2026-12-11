@@ -35,6 +35,18 @@ jobs:
           if ($exe.Count -ne 1) { throw 'Unexpected Setup count.' }
           ./scripts/prepare-release.ps1 -Installer $exe[0].FullName
           if ($LASTEXITCODE) { exit 1 }
+          ./scripts/build.ps1 -Configuration Release
+          if ($LASTEXITCODE) { exit 1 }
+          . ./scripts/common.ps1
+          $pkg=$exe[0].DirectoryName
+          Invoke-TabriloDotnet @('run','--project',$TabriloProjects.Tests,'-c','Release','--no-build','--','--installed-layout',"$pkg/payload/tools/office/program/soffice.com")
+          $results=@(Get-ChildItem artifacts/tests -Directory -Recurse -Filter office)
+          if ($results.Count -ne 1) { throw 'Expected one offline export run.' }
+          python -I scripts/native-evidence.py collect windows $pkg $results[0].FullName
+          if ($LASTEXITCODE) { exit 1 }
+          if ((Get-FileHash "$pkg/payload/payload.receipt").Hash -ne (Get-Content "$pkg/review.json" -Raw | ConvertFrom-Json).receiptSha256) { throw 'Payload receipt changed.' }
+          Copy-Item "$pkg/payload/licenses/components.json" components.json
+          Copy-Item "artifacts/promotion/$env:GITHUB_SHA/windows-appsdk.json" windows-appsdk.json
           python -I scripts/release-candidate.py inspect windows "$($exe[0].DirectoryName)/review.json" $env:GITHUB_SHA windows.json
           if ($LASTEXITCODE) { exit 1 }
           ./scripts/test-package-signatures.ps1 -Review "$($exe[0].DirectoryName)/review.json"
@@ -49,6 +61,9 @@ jobs:
         run: |
           set -eu
           sh apps/macos/package.sh
+          cp "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/inventory.sha256" inventory.txt
+          cp "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/exports.json" exports.json
+          cp "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/symlinks.txt" symlinks.txt
           python3 -I scripts/release-candidate.py inspect macos "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json" "$GITHUB_SHA" macos.json
           sh apps/macos/test-package-signatures.sh "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json"
           python3 -I scripts/release-candidate.py verify macos macos.json
@@ -61,6 +76,12 @@ jobs:
             ${{ matrix.platform }}.json
             toolchain.txt
             signature-test.json
+            test-feed.xml
+            exports.json
+            inventory.txt
+            symlinks.txt
+            components.json
+            windows-appsdk.json
           retention-days: 7
           if-no-files-found: error
   preview:
@@ -74,6 +95,7 @@ jobs:
         with:
           pattern: rehearsal-*
           path: receipts
+      - run: /usr/bin/python3 -I scripts/native-evidence.py verify receipts
       - run: python3 -I scripts/release-candidate.py join receipts/rehearsal-windows/windows.json receipts/rehearsal-macos/macos.json "$GITHUB_SHA" candidate
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

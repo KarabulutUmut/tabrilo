@@ -30,6 +30,9 @@ try {
     $fsig=[Convert]::ToBase64String([Chaos.NaCl.Ed25519]::Sign($bytes,$secret))
     if($check.VerifySignature($fsig,$bytes).ToString() -cne 'Valid'){throw 'Invalid feed signature.'}
     $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+    $feedPath=Join-Path (Split-Path -Parent ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output))) 'test-feed.xml'
+    $stream=[IO.File]::Open($feedPath,[IO.FileMode]::CreateNew)
+    try { $stream.Write($bytes) } finally { $stream.Dispose() }
     $bytes[0]=$bytes[0] -bxor 1
     if($check.VerifySignature($fsig,$bytes).ToString() -ceq 'Valid'){throw 'Changed feed verified.'}
     [ordered]@{purpose='native-signature-rehearsal';identity=$r.identity;channel='isolated-test';url=$url;feedSHA256=$digest

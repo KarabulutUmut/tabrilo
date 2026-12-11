@@ -31,6 +31,13 @@ class ReleaseTests(unittest.TestCase):
                 receipt=folder/"review.json"
                 receipt.write_text(json.dumps(doc))
                 normalized=release["inspect"](platform,receipt,commit)
+                if platform=="macos":
+                    render=runpy.run_path(str(root/"scripts/macos-appcast.py"))["render"]
+                    import base64
+                    sig=base64.b64encode(b"a"*64).decode()
+                    self.assertIn(b"release.invalid",render(receipt,sig,commit,16,rehearsal=True))
+                    with self.assertRaises(ValueError): render(receipt,sig,commit,17,rehearsal=True)
+                    with self.assertRaises(ValueError): render(receipt,sig,commit,16,rehearsal=False)
                 native=folder/platform/(platform+".json")
                 native.parent.mkdir()
                 native.write_text(json.dumps(normalized))
@@ -56,7 +63,51 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"digest"): release["inspect"](platform,receipt,commit)
             release["combine"](*receipts,commit,folder/"out")
             self.assertFalse(json.loads((folder/"out/candidate.json").read_text())["productionAuthorized"])
+            preview = (folder/"out/release-preview.txt").read_text(encoding="utf-8")
+            self.assertNotIn("](https://", preview)
+            rows = json.loads((folder/"out/candidate.json").read_text())["assets"]
+            live = release["release_page"](rows, commit, preview=False)
+            for name in draft["inventory"](v)[:2]+draft["volumes"](v)+["SHA256SUMS"]:
+                self.assertIn(f"https://github.com/{release['CONTRACT']['repository']}/releases/download/v{v}/{name}", live)
             with self.assertRaises(FileExistsError): release["combine"](*receipts,commit,folder/"out")
+
+    def test_relink_inputs(self):
+        verify = runpy.run_path(str(root / "scripts/index-materials.py"))["verify_relink"]
+        codec = json.loads((root / "packaging/licenses/Magick-Native-sources.json").read_text())
+        de265, = [e for e in codec["delegateSources"] if e["name"] == "de265"]
+        report = dict(nativeSource=codec["commit"], replacementSource=de265["revision"],
+                      sha256="a"*64, replacementMarker=True, heicDecode=True)
+        verify(report)
+        for key, value in (("nativeSource","b"*40), ("replacementSource","b"*40), ("sha256",""),
+                           ("replacementMarker",False), ("heicDecode",False), ("privateData",1)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify({**report, key:value})
+
+    def test_anonymous_download_policy(self):
+        import io
+        tool=runpy.run_path(str(root/"scripts/verify-downloads.py"))
+        start=tool["ORIGIN"]+"v0.3.0/fixture"
+        target="https://release-assets.githubusercontent.com/github-production-release-asset/1459015439/abc-123?test=1"
+        digest=hashlib.sha256(b"abc").hexdigest()
+        class Response(io.BytesIO):
+            def __init__(self,status,headers,data=b""):
+                super().__init__(data)
+                self.status, self.getheader=status, headers.get
+        def fetch(url):
+            if url==start: return Response(302,{"Location":redirect})
+            self.assertEqual(url,target)
+            return Response(status,{"Content-Length":"3"},payload)
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            for redirect,status,payload in [(target.replace("1459015439","1"),200,b"abc"),
+                    (target.replace("https:","http:"),200,b"abc"), (target+"#fragment",200,b"abc"),
+                    (target,302,b"abc"),(target,200,b"xyz"),(target,200,b"ab"),(target,200,b"abcd")]:
+                with self.assertRaises(ValueError): tool["receive"](start,folder/"asset",3,digest,fetch)
+                self.assertFalse((folder/"asset").exists())
+            redirect,status,payload=target,200,b"abc"
+            tool["receive"](start,folder/"asset",3,digest,fetch)
+            self.assertEqual((folder/"asset").read_bytes(),payload)
+            with self.assertRaises(ValueError): tool["receive"](start,folder/"asset",3,digest,fetch)
 
     def test_signed_handoff(self):
         import base64
@@ -72,7 +123,19 @@ class ReleaseTests(unittest.TestCase):
                          "components":{"a":{"status":"approved"},"b":{"status":"approved"}}}
             cfg, records, keys = {}, {}, {}
             names = draft["inventory"](v)
-            (folder/"release-notes.txt").write_text("Isolated, never publish.")
+            native = runpy.run_path(str(root/"scripts/native-report.py"))
+            sources = draft["volumes"](v)
+            import zipfile
+            paths = ["artifacts/materials/libreoffice-26.8.3.1/fixture", "Tabrilo-source.zip", "THIRD_PARTY_NOTICES.txt",
+                     "scripts/relink-magick.ps1", "apps/macos/sparkle-download-redirect.patch"]
+            index = dict(source=commit,version=v,files={name:dict(bytes=3,sha256=sha(b"src")) for name in paths})
+            for name, entries in zip(sources, [paths[:1],paths[1:]]):
+                with zipfile.ZipFile(folder/name, "x") as archive:
+                    archive.writestr("source-index.json",json.dumps(index))
+                    archive.writestr("REBUILD.txt","Fixture only")
+                    for entry in entries:
+                        archive.writestr(entry,b"src")
+            (folder/"release-notes.txt").write_text("Isolated fixture SHA256SUMS " + commit + " " + " ".join(names[:2]+sources))
             for platform, asset, feed in [("windows",names[0],names[2]), ("macos",names[1],names[4])]:
                 win = platform == "windows"
                 key = keys[platform] = Ed25519PrivateKey.generate()
@@ -85,8 +148,8 @@ class ReleaseTests(unittest.TestCase):
                 channel = "isolated-test" if win else "rehearsal-core-arm64"
                 minimum = "10.0.19041" if win else "15.0"
                 build = "20261210-000000-12345678" if win else "17"
-                root = ET.Element("rss", {"version":"2.0"})
-                item = ET.SubElement(ET.SubElement(root,"channel"),"item")
+                rss = ET.Element("rss", {"version":"2.0"})
+                item = ET.SubElement(ET.SubElement(rss,"channel"),"item")
                 sp = draft["SP"]
                 ET.SubElement(item,sp+"channel").text = channel
                 ET.SubElement(item,sp+"minimumSystemVersion").text = minimum
@@ -96,7 +159,7 @@ class ReleaseTests(unittest.TestCase):
                     ET.SubElement(item,sp+"version").text = build
                     ET.SubElement(item,sp+"shortVersionString").text = v
                 ET.SubElement(item,"enclosure",attrs)
-                body = ET.tostring(root) + b"\n"
+                body = ET.tostring(rss) + b"\n"
                 fsig = key.sign(body)
                 if win: (folder/names[3]).write_text(b64(fsig))
                 else: body += f"<!-- sparkle-signatures:\nedSignature: {b64(fsig)}\nlength: {len(body)}\n-->\n".encode()
@@ -104,15 +167,27 @@ class ReleaseTests(unittest.TestCase):
                 binding = dict(source=commit,version=v,platform=platform,architecture="x64" if win else "arm64",channel=channel,
                                minimumOS=minimum,url=url,assetSHA256=sha(data),feedSHA256=sha(body),publicKeySHA256=sha(pub),
                                feedSignatureSHA256=sha(fsig),assetSignatureSHA256=sha(base64.b64decode(sig)),build=build)
-                record = records[platform] = dict(binding, purpose=purpose, productVersion=v, previousBuild="16",
+                previous = "20261101-010203-deadbeef" if win else "16"
+                record = records[platform] = dict(binding, purpose=purpose, productVersion=v, previousBuild=previous,
                     publisherMode="isolated-test" if win else "ad-hoc",cdhash="a"*40,signerCertificateSHA256=sha(b"cert"),
                     timestampCertificateSHA256=sha(b"test timestamp"))
                 for kind, field in (("upgrade","installedUpgradeReceiptSHA256"),("exports","offlineExportReceiptSHA256")):
                     page = dict(sourceBefore=sha(b"input"),sourceAfter=sha(b"input"),decodedPageSHA256=[sha(b"1"),sha(b"2")])
                     path = folder/f"{platform}-{kind}.json"
-                    path.write_text(json.dumps(dict(binding,kind=kind,fromBuild="16",relaunchedBuild=build,
+                    path.write_text(json.dumps(dict(binding,kind=kind,fromBuild=previous,fromVersion="0.2.0",relaunchedBuild=build,
                         beforeProfileSHA256=sha(b"profile"),afterProfileSHA256=sha(b"profile"),docx=page,pptx=page)))
                     record[field] = draft["digest"](path)
+                wire = native["prepare"](folder,platform,record,b64(pub),rehearsal=True)
+                signed_report = json.loads(native["finish"](wire,b64(pub),b64(key.sign(wire))))
+                signed_report.pop("attestation")
+                for field in signed_report:
+                    self.assertEqual(record[field],signed_report[field])
+                with self.assertRaises(ValueError):
+                    native["finish"](wire+b"x",b64(pub),b64(key.sign(wire)))
+            delivery = dict(purpose=purpose,source=commit,version=v,sha256={p:draft["digest"](folder/p) for p in names[:2]+sources},
+                            components={k:dict(volumes=sources,instructions="Test only") for k in ("a","b")})
+            (folder/"materials-delivery.json").write_text(json.dumps(delivery))
+            (folder/"SHA256SUMS").write_bytes(draft["checksums"](folder,names[:2]+sources))
             manifest = folder/"signed-candidate.json"
             def assemble():
                 for os, report in records.items():
@@ -123,7 +198,17 @@ class ReleaseTests(unittest.TestCase):
                 return draft["digest"](manifest)
             check = lambda approval, mode=True: draft["check"](folder,commit,approval,materials,v,cfg,rehearsal=mode)
             approved = assemble()
-            self.assertEqual(check(approved),names[:2])
+            self.assertEqual(check(approved),names[:2]+sources+["SHA256SUMS"])
+            stage = runpy.run_path(str(root/"scripts/assemble-draft.py"))["assemble"]
+            def stage_test(output):
+                return stage(folder,folder,folder,folder,output,commit,v,materials,cfg,rehearsal=True)
+            with tempfile.TemporaryDirectory() as output:
+                self.assertEqual(approved,stage_test(Path(output)/"first"))
+                self.assertEqual(approved,stage_test(Path(output)/"second"))
+                with self.assertRaises(ValueError): stage_test(Path(output)/"first")
+                with self.assertRaisesRegex(ValueError,"unconfigured Windows origin"):
+                    stage(folder,folder,folder,folder,Path(output)/"wrong",commit,v,materials,cfg)
+                self.assertFalse((Path(output)/"wrong").exists())
             self.assertEqual(approved,assemble())
             with self.assertRaisesRegex(ValueError,"purpose"): check(approved,False)
             with self.assertRaisesRegex(ValueError,"authorization"): check("")
@@ -141,14 +226,26 @@ class ReleaseTests(unittest.TestCase):
                 records["macos"][field] = value
                 with self.subTest(field=field), self.assertRaises(ValueError): check(assemble())
                 records["macos"][field] = old
-            for name in (names[0],names[1],names[2],names[3],names[4],"windows-upgrade.json"):
+            for name in (names[0],names[1],names[2],names[3],names[4],"windows-upgrade.json",sources[0],
+                         "materials-delivery.json","SHA256SUMS","macos-verification.json"):
                 approved = assemble()
                 path = folder/name
                 old = path.read_bytes()
                 path.write_bytes(old+b"x")
                 with self.assertRaisesRegex(ValueError,"changed candidate"): check(approved)
-                with self.assertRaises(ValueError): check(assemble())
+                if name != "macos-verification.json":
+                    with self.assertRaises(ValueError): check(assemble())
                 path.write_bytes(old)
+            for platform in ("windows","macos"):
+                run = folder/f"{platform}-upgrade.json"
+                prior = run.read_bytes()
+                bad = json.loads(prior)
+                bad["fromBuild"] = "unrelated"
+                run.write_text(json.dumps(bad))
+                records[platform]["installedUpgradeReceiptSHA256"] = draft["digest"](run)
+                with self.assertRaisesRegex(ValueError,"predecessor"): check(assemble())
+                run.write_bytes(prior)
+                records[platform]["installedUpgradeReceiptSHA256"] = draft["digest"](run)
             (folder/"macos-exports.json").unlink()
             with self.assertRaises(ValueError): assemble()
 
