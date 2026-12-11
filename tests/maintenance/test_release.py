@@ -31,8 +31,25 @@ class ReleaseTests(unittest.TestCase):
                 receipt=folder/"review.json"
                 receipt.write_text(json.dumps(doc))
                 normalized=release["inspect"](platform,receipt,commit)
-                native=folder/(platform+".json")
+                native=folder/platform/(platform+".json")
+                native.parent.mkdir()
                 native.write_text(json.dumps(normalized))
+                verify=release["verify_test_receipt"]
+                with self.assertRaisesRegex(ValueError,"missing"): verify(platform,native)
+                windows=platform=="windows"
+                signature=dict(purpose="native-signature-rehearsal",publicKey="fixture",feedSHA256="a"*64,
+                               channel="isolated-test" if windows else "rehearsal-core-arm64",
+                               assetSHA256=digest,url=f"https://release.invalid/v{v}/{asset.name}")
+                if windows: signature.update(identity=doc["identity"],installerSignature="fixture",feedSignature="fixture")
+                else: signature.update(platform=platform,architecture="arm64",build="17",source=commit,version=v,archiveSignature="fixture")
+                test=native.with_name("signature-test.json")
+                for field in ("assetSHA256","platform","channel"):
+                    bad=copy.deepcopy(signature)
+                    if windows and field=="platform": bad["identity"]["os"]="macos"
+                    else: bad[field]="invalid"
+                    test.write_text(json.dumps(bad))
+                    with self.assertRaisesRegex(ValueError,"mismatch"): verify(platform,native)
+                test.write_text(json.dumps(signature))
                 receipts.append(native)
                 with self.assertRaises(ValueError): release["inspect"](platform,receipt,"b"*40)
                 asset.write_bytes(b"x"*asset.stat().st_size)

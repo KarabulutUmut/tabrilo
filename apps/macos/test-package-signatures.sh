@@ -35,5 +35,5 @@ XML
 feed=$(shasum -a 256 "$work/feed.xml" | cut -d' ' -f1)
 sed 's/rehearsal-core-arm64/rehearsal-core-x8664/' "$work/feed.xml" > "$work/changed.xml"
 if "$sign" --verify --ed-key-file "$seed" "$work/changed.xml"; then exit 1; fi
-jq --arg feed "$feed" --arg url "$url" --arg signature "$signature" --arg public "$(cat "$work/keys/public")"    '{purpose:"native-signature-rehearsal",source,version,build,architecture,minimumOS,publisherMode,cdhash,assetSHA256:.sha256,
+jq --arg feed "$feed" --arg url "$url" --arg signature "$signature" --arg public "$(cat "$work/keys/public")"    '{purpose:"native-signature-rehearsal",platform,source,version,build,architecture,minimumOS,publisherMode,cdhash,assetSHA256:.sha256,
      channel:"rehearsal-core-arm64",url:$url,feedSHA256:$feed,publicKey:$public,archiveSignature:$signature}' "$r" > signature-test.json

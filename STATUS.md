@@ -21,7 +21,9 @@ The current evidence directory is `artifacts/verification/owner-review`. It incl
 - Four consecutive full installs measured 1,879,957,327, 3,759,914,648, 3,759,914,647 and 3,759,914,652 bytes.
   Both retained executables passed self-checks. The isolated uninstall passed. See `retention-053338e/measurements.json`.
 - The previous 0.2.4 physical 20-case Explorer/Desktop matrix remains historical evidence under `artifacts/verification/windows-bundled`.
-  The approved 0.2.8 has 0/20 new physical cases. The owner has no separate signed-in desktop. Mixed-DPI and negative-origin monitors remain open.
+  The owner deferred physical Explorer/Desktop cases for PR #12 on accepted Windows 0.2.8, **0/20 completed**. Historical 0.2.4 passed 20/20.
+  Two hosted Explorer cancellations at `3a2c890` used an isolated build. Mixed-DPI and negative-origin monitors remain open.
+  Keep the matrix for future regressions. Investigate file loss or accidental moves immediately. No repeat acceptance requested.
 
 ## Final Windows checks
 
@@ -29,7 +31,7 @@ The accepted Setup SHA-256 is `5D0F77E3058E085C8D083B6DFAE39A6A87A9F53A253BD110D
 Start and the running executable matched the corrected payload. Daily cache was empty. Nothing was reinstalled on the daily identity.
 Private evidence lives under `artifacts/verification/final-windows`. On Windows 10 build 19045, ordinary Quit left zero new bytes
 during transfer and after verification. Forced termination left 655,360 and 622,387,109 bytes respectively. Another partial run left 3,145,728 bytes.
-The new isolated handoff ran full signed Setup. The disposable installation and profile were removed. Both daily registered versions remained.
+The new isolated handoff ran full Setup with a test update signature. The daily build predates interruption fixes. The disposable installation and profile were removed. Both daily registered versions remained.
 The synthetic installer retained unknown, altered, linked, incomplete and locked entries. The offline release fixtures reject altered feeds, receipts and bytes.
 The first hosted run found a partial name still visible immediately after forced exit and a sampler racing a retiring directory.
 The transfer now unlinks its name even with another reader open. The sampler avoids retiring versions and records vanished stages.
@@ -37,7 +39,7 @@ Use the external owner guide for measurements and final CI links. Native publish
 
 ## Maintenance and release preparation
 
-[PR #10](https://github.com/KarabulutUmut/tabrilo/pull/10) updates the verified CodeQL pin. Its applicable checks passed. It remains open.
+[PR #10](https://github.com/KarabulutUmut/tabrilo/pull/10) updates the verified CodeQL pin. Merged at `8b56388` after verification of both v4.39.5 pins and required checks.
 [PR #11](https://github.com/KarabulutUmut/tabrilo/pull/11) combined image, archive and PDF dependencies. PDFsharp 6.5 caused five Windows license-test failures.
 PR #12 updates SharpCompress and Magick.NET independently, keeps PDFsharp 6.2.4 and separates grouped updates. Its locked NuGet advisory report contained no findings.
 The native audit checks 11 release and platform-specific package pins, including both Office digests. The old scheduled job returned HTTP 403 before qpdf's result. Its log did not contain rate-limit headers.
@@ -86,7 +88,7 @@ Physical macOS 15, mixed-scale displays and VoiceOver remain unverified. Externa
 
 ## Handoff
 
-1. Complete the missing Explorer/Desktop cases on the accepted build using a disposable signed-in desktop. No additional visual sign-off is needed.
-2. Inspect the final integration jobs on PR #12, including manual retention, installed updater and native package signatures. Keep #10 separate and #11 unmerged.
+1. Verify the coordinated rehearsal and live native audit on the integrated tree. Test signatures cannot authorize the unsigned preview.
+2. Verify main push checks, runtime dependency graph and alerts. Close #11 as superseded once the compatible versions land.
 3. Approve recipient access to matching sources and replacement materials, and confirm Microsoft redistribution rights.
 4. Choose publisher identities and updater key custody. Before public promotion, verify anonymous downloads and installed updates on both native platforms.

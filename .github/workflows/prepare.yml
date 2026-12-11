@@ -38,17 +38,20 @@ jobs:
           python -I scripts/release-candidate.py inspect windows "$($exe[0].DirectoryName)/review.json" $env:GITHUB_SHA windows.json
           if ($LASTEXITCODE) { exit 1 }
           ./scripts/test-package-signatures.ps1 -Review "$($exe[0].DirectoryName)/review.json"
-          ./scripts/test-package-signatures.ps1 -Review "$($exe[0].DirectoryName)/review.json"
+          if ($LASTEXITCODE) { exit 1 }
+          python -I scripts/release-candidate.py verify windows windows.json
+          if ($LASTEXITCODE) { exit 1 }
           dotnet --info > toolchain.txt
       - name: Inspect the complete Apple Silicon ZIP and offline exports
         if: runner.os == 'macOS'
         env:
           TABRILO_COORDINATED: '1'
         run: |
+          set -eu
           sh apps/macos/package.sh
           python3 -I scripts/release-candidate.py inspect macos "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json" "$GITHUB_SHA" macos.json
           sh apps/macos/test-package-signatures.sh "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json"
-          sh apps/macos/test-package-signatures.sh "artifacts/package/coordinated/$GITHUB_SHA/macos-review/core/review.json"
+          python3 -I scripts/release-candidate.py verify macos macos.json
           xcodebuild -version > toolchain.txt
           sw_vers >> toolchain.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -57,7 +60,6 @@ jobs:
           path: |
             ${{ matrix.platform }}.json
             toolchain.txt
-            signature-test.json
             signature-test.json
           retention-days: 7
           if-no-files-found: error

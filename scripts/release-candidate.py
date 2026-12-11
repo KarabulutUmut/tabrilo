@@ -60,8 +60,29 @@ def inspect(platform, receipt, commit):
     return dict(platform=platform, asset=name, version=version, source=source, build=build, bytes=size, sha256=digest)
 
 
+def verify_test_receipt(platform, path):
+    row = json.loads(path.read_text(encoding="utf-8-sig"))
+    receipt = path.with_name("signature-test.json")
+    require(receipt.is_file() and not receipt.is_symlink(), "missing native signature receipt")
+    test = json.loads(receipt.read_text(encoding="utf-8-sig"))
+    windows = platform == "windows"
+    identity = test["identity"] if windows else test
+    require(row["platform"] == platform == identity["os" if windows else "platform"] and
+            test["purpose"] == "native-signature-rehearsal" and
+            test["channel"] == ("isolated-test" if windows else "rehearsal-core-arm64") and
+            identity["architecture"] == ("x64" if windows else "arm64") and
+            identity["sourceCommit" if windows else "source"] == row["source"] and
+            identity["version"] == row["version"] and identity["build"] == row["build"] and
+            test["url"] == f"https://release.invalid/v{row['version']}/{row['asset']}" and
+            test["assetSHA256"].lower() == row["sha256"] and
+            re.fullmatch("[0-9a-fA-F]{64}", test["feedSHA256"]) and
+            test["publicKey"] and test["installerSignature" if windows else "archiveSignature"] and
+            (not windows or test["feedSignature"]), "native signature receipt mismatch")
+    return row
+
+
 def combine(win, mac, commit, dest):
-    rows = [json.loads(p.read_text(encoding="utf-8-sig")) for p in (win, mac)]
+    rows = [verify_test_receipt(p, path) for p, path in zip(KEYS, (win, mac))]
     ver = CONTRACT["version"]
     require(re.fullmatch("[a-f0-9]{40}", commit), "invalid commit")
     for p,r in zip(KEYS, rows):
@@ -104,6 +125,9 @@ if __name__ == "__main__":
     native.add_argument("receipt",type=Path)
     native.add_argument("commit")
     native.add_argument("output",type=Path)
+    verify=sub.add_parser("verify")
+    verify.add_argument("platform",choices=KEYS)
+    verify.add_argument("receipt",type=Path)
     join=sub.add_parser("join")
     join.add_argument("windows",type=Path)
     join.add_argument("mac",type=Path)
@@ -112,5 +136,7 @@ if __name__ == "__main__":
     a=parser.parse_args()
     if a.action=="inspect":
         write(a.output,json.dumps(inspect(a.platform,a.receipt,a.commit),indent=2)+"\n")
+    elif a.action=="verify":
+        verify_test_receipt(a.platform,a.receipt)
     else:
         combine(a.windows,a.mac,a.commit,a.output)
