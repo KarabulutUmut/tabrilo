@@ -43,6 +43,14 @@ try {
   $w.Visible=$true;$w.Document.CurrentViewMode=4
  }
  $src,$dst=$owned
+ if($Phase -eq 'checking'){
+  # Signal only after both windows exist. The app writes checking on the new feed request.
+  $marker=Join-Path $Work 'isolated-feed/checking'
+  if(Test-Path -LiteralPath $marker){throw 'Stale feed request.'}
+  $null=New-Item -ItemType File -Path "$folder/ready"
+  Wait-Until {Test-Path -LiteralPath $marker} | Out-Null
+ }
+ $null=[HeldDrop]::SetForegroundWindow([IntPtr]$dst.HWND)
  $null=[HeldDrop]::SetForegroundWindow([IntPtr]$src.HWND)
  $ui=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]$src.HWND)
  $row=Wait-Until { $items=$ui.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new(
@@ -64,6 +72,7 @@ try {
   Position $dx $dy
  }finally{[HeldDrop]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
  Start-Sleep -Milliseconds 700
+ Wait-Until { !$([Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$query)) } | Out-Null
  if((Get-FileHash $file).Hash -cne $hash -or @(Get-ChildItem $receiving -Force).Count -or @(Get-ChildItem $source -Force).Count -ne 1){throw 'Acquired outside release changed files.'}
  Write-Output "PASS $Phase. Real receiving directory empty, no output, source SHA-256 $hash."
 }finally{

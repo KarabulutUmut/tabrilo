@@ -18,17 +18,44 @@ internal static class InstalledUpdateUi
         start.ArgumentList.Add(source);
         using var old = Process.Start(start) ?? throw new IOException("Could not start the installed review window.");
         var hosted = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
-        async Task Held(string phase)
+        async Task Held(string phase, Func<Task>? beginCheck = null)
         {
-            if (!hosted) return;
-            var psi = new ProcessStartInfo("pwsh") {UseShellExecute=false,CreateNoWindow=true};
+            if (!hosted)
+            {
+                if (beginCheck != null) await beginCheck();
+                return;
+            }
+            var psi = new ProcessStartInfo("pwsh") {UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(var a in new[]{"-NoProfile","-STA","-File",Path.GetFullPath("scripts/test-update-held.ps1"),
                 "-AppPid",old.Id.ToString(),"-Work",evidence,"-Phase",phase}) psi.ArgumentList.Add(a);
             using var driver=Process.Start(psi)!;
+            var output = driver.StandardOutput.ReadToEndAsync();
+            var errors = driver.StandardError.ReadToEndAsync();
             using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            try { await driver.WaitForExitAsync(deadline.Token); }
-            finally { if(!driver.HasExited){driver.Kill(true);await driver.WaitForExitAsync();} }
+            try
+            {
+                if (beginCheck != null)
+                {
+                    // Shell startup must not consume the app's signed-feed timeout.
+                    while (!File.Exists(Path.Combine(evidence, "held-checking", "ready")))
+                    {
+                        if (driver.HasExited) throw new IOException("Explorer preparation failed.");
+                        await Task.Delay(75, deadline.Token);
+                    }
+                    await beginCheck();
+                }
+                await driver.WaitForExitAsync(deadline.Token);
+            }
+            finally
+            {
+                if(!driver.HasExited){driver.Kill(true);await driver.WaitForExitAsync();}
+                Console.Write(await output);
+                Console.Error.Write(await errors);
+            }
             File.WriteAllText(Path.Combine(evidence,"held-"+phase+".result"),driver.ExitCode.ToString());
+            if (driver.ExitCode != 0) throw new IOException("Explorer failed during " + phase);
+            Console.WriteLine($"Verified hosted Explorer cancellation during {phase}.");
         }
         long peakPrivate = 0;
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -38,24 +65,29 @@ internal static class InstalledUpdateUi
         }
         Condition Named(string name) => new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, old.Id),
             new PropertyCondition(AutomationElement.NameProperty,name));
+        await Wait(() => { old.Refresh(); return old.MainWindowHandle != IntPtr.Zero; });
+        var homeHandle = old.MainWindowHandle;
+        AutomationElement Home() => AutomationElement.FromHandle(homeHandle);
         async Task Invoke(string window, string name)
         {
             Console.WriteLine($"Waiting for {window} / {name}.");
             AutomationElement? button = null;
+            var search = Stopwatch.StartNew();
             await Wait(() => {
-                old.Refresh();
-                var home = old.MainWindowHandle == IntPtr.Zero ? null : AutomationElement.FromHandle(old.MainWindowHandle);
-                var parent = window == "Home" ? home :
-                    home?.FindFirst(TreeScope.Descendants, Named(window)) ??
-                    AutomationElement.RootElement.FindFirst(TreeScope.Children, Named(window));
+                var parent = window == "Home" ? Home() :
+                    AutomationElement.RootElement.FindFirst(TreeScope.Children, Named(window)) ??
+                    Home().FindFirst(TreeScope.Descendants, Named(window));
                 button = parent?.FindFirst(TreeScope.Descendants, new AndCondition(Named(name),
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
+                if (search.Elapsed > TimeSpan.FromSeconds(20) && button?.Current.IsEnabled != true)
+                    throw new IOException($"Unavailable {window} / {name}. Window found: {parent != null}, button found: {button != null}.");
                 return button?.Current.IsEnabled == true;
             });
             ((InvokePattern)button!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         }
         await Wait(() => File.Exists(Path.Combine(feed,"checking")));
-        await Held("checking");
+        // Use the startup check for the modal keyboard wheel and its manual retry for Explorer.
+        // The acquired OLE window and the modal wheel share the same accessibility name.
         await Invoke("Home","Actions wheel · Ctrl+Shift+Space");
         await Invoke("Tabrilo actions","JPG");
         await Wait(() => Directory.GetFiles(evidence,"overlap*.jpg").Length == 1);
@@ -64,10 +96,12 @@ internal static class InstalledUpdateUi
         Console.WriteLine("Installed keyboard wheel published one decoded JPEG during a stalled signed-feed check.");
         await Invoke("Home","Settings");
         await Invoke("Home","Cancel update check or download");
-        await Wait(() => AutomationElement.FromHandle(old.MainWindowHandle).FindFirst(TreeScope.Descendants, Named("Update cancelled.")) != null);
+        await Wait(() => Home().FindFirst(TreeScope.Descendants, Named("Update cancelled.")) != null);
         File.Delete(Path.Combine(feed,"checking"));
-        await Invoke("Home","Check for updates…");
+        await Held("checking", () => Invoke("Home","Check for updates…"));
         await Wait(() => File.Exists(Path.Combine(feed,"checking")));
+        if (Home().FindFirst(TreeScope.Descendants, Named("Checking the signed Windows update channel…")) == null)
+            throw new IOException("The feed was no longer stalled after Explorer cancellation.");
         await Invoke("Home","Home");
         if(hosted) File.WriteAllText(Path.Combine(feed,"hold-overlap"),"");
         File.Delete(Path.Combine(feed,"hold-feed"));
