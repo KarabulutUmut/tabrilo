@@ -117,6 +117,12 @@ try {
         $feedSignature | Set-Content -LiteralPath "$appcast.signature" -Encoding ascii
         $digest = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$digest  $($setup.Name)" | Set-Content -LiteralPath "$($setup.FullName).sha256" -Encoding ascii
+        [ordered]@{
+            platform='windows'; architecture='x64'; source=$ApprovedCommit; build=$package.build
+            version=$Version; productVersion=$setup.VersionInfo.ProductVersion; assetSHA256=$digest
+            publisherMode='authenticode'; signerCertificateSHA256=$certHash
+            timestampCertificateSHA256=$actual.TimeStamperCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+        } | ConvertTo-Json | Set-Content -LiteralPath "$($stage.FullName)/publisher.json"
         [IO.Directory]::Move($stage.FullName, $destination)
         Write-Output "Verified Windows signing output: $destination"
     } finally {

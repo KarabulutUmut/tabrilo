@@ -22,6 +22,15 @@ The vendor's Windows distribution includes Microsoft C/C++ runtime binaries.
 NSIS 3.13 installer code uses the licenses supplied in the NSIS COPYING file.
 The published self-contained .NET Desktop 10.0.16 runtime includes Microsoft and
 third-party components. See the upstream runtime license and third-party notices.
+Microsoft identifies these Windows exceptions to the package-level MIT terms
+at https://github.com/dotnet/core/blob/main/license-information-windows.md.
+The .NET Library License covers coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+PresentationNative_cor3.dll, vcruntime140_cor3.dll and wpfgfx_cor3.dll.
+https://dotnet.microsoft.com/en-us/dotnet_library_license.htm
+The Windows SDK license covers D3DCompiler_47_cor3.dll.
+https://learn.microsoft.com/en-us/legal/windows-sdk/license
+Review the separate Microsoft runtime copies in qpdf and LibreOffice under
+the applicable Visual Studio redistribution terms before distribution.
 Windows.Data.Pdf is a system component supplied by Windows.
 Vortice.Direct3D11, DirectX and DXGI 3.8.3 and Vortice.Mathematics 2.1.0
 provide managed bindings to Windows graphics APIs. SharpGen.Runtime and

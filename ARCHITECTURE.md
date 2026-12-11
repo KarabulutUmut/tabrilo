@@ -170,8 +170,8 @@ The Windows helper signs and timestamps locally. Production automation, feeds an
 Windows pins the cache directory and gives each transfer a kernel delete-on-close handle through verification and consent.
 For Setup launch it records the file ID, size and digest in HKCU, then exchanges the delete handle for a read lock.
 Recovery exclusively opens the recorded regular file, verifies its identity and hash and deletes by handle. Ambiguous files remain.
-Unsigned package previews carry no production authority. Seal final signed native outputs with their signed verification records
-and bound upgrade/export receipts. Protected draft validation independently checks the feeds, package signatures and approved manifest digest.
+Rehearsals check inventories, offline exports and disposable signatures separately from unsigned previews.
+Draft validation binds both final packages, signed appcasts, native receipts, notes, checksums and two source volumes to an approved digest.
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
 Never run untrusted contributor code in a privileged pull_request_target/signing job. Do not attach secrets to ordinary CI artifacts.
 Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their

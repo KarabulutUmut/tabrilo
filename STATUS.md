@@ -1,7 +1,7 @@
 # Tabrilo review status
 
 The owner accepted the corrected installed Windows 0.2.8 and native Mac glass appearances. Windows 0.2.0 remains the functional baseline. The Mac single-bundle implementation merged in PR #9.
-[Windows review PR #12](https://github.com/KarabulutUmut/tabrilo/pull/12) starts at merged main `6b16d0f284cae0e7cd042f71ca62220a456b7689`.
+[Windows PR #12](https://github.com/KarabulutUmut/tabrilo/pull/12) merged at `987b42dcaa2f2225ca6492f76d387662739e11a1`. The two installed review builds remain unchanged.
 
 ## Windows installation and evidence
 
@@ -37,19 +37,23 @@ The first hosted run found a partial name still visible immediately after forced
 The transfer now unlinks its name even with another reader open. The sampler avoids retiring versions and records vanished stages.
 Use the external owner guide for measurements and final CI links. Native publisher, hosted delivery and physical drag evidence remain distinct.
 
-## Maintenance and release preparation
+## Integrated source and release preparation
 
-[PR #10](https://github.com/KarabulutUmut/tabrilo/pull/10) updates the verified CodeQL pin. Merged at `8b56388` after verification of both v4.39.5 pins and required checks.
-[PR #11](https://github.com/KarabulutUmut/tabrilo/pull/11) combined image, archive and PDF dependencies. PDFsharp 6.5 caused five Windows license-test failures.
-PR #12 updates SharpCompress and Magick.NET independently, keeps PDFsharp 6.2.4 and separates grouped updates. Its locked NuGet advisory report contained no findings.
-The native audit checks 11 release and platform-specific package pins, including both Office digests. The old scheduled job returned HTTP 403 before qpdf's result. Its log did not contain rate-limit headers.
-The current audit includes authenticated, host-scoped requests, bounded retries and component diagnostics. qpdf and the .NET SDK/runtime were serviced.
-
-Mac restoration verifies TDF's signed arm64 rebuild, revision `082986e0cae7a351ff1aec9515dba3c453aec5c0`. Windows retains the independently verified MSI.
-Clean native packaging and offline exports passed at integration `053338e`. The two-asset rehearsal at that commit is recorded in `preview-053338e/candidate.json`.
-The Mac renderer source archives, codec sources, static replacement inputs and 21 deployed Windows App SDK files are indexed locally.
-The replacement libde265 build linked successfully and decoded HEIC. Recipient delivery and CRT entitlement still need approval.
-The production keys and feeds are unset. Preparing a future protected draft requires separate authorization, native verification records and approved bytes.
+[PR #10](https://github.com/KarabulutUmut/tabrilo/pull/10) merged at `8b56388` with both CodeQL v4.39.5 pins verified.
+[PR #11](https://github.com/KarabulutUmut/tabrilo/pull/11) closed as superseded without merging. Main has Magick.NET 15.1.2 and SharpCompress 0.50.12.
+Keep PDFsharp 6.2.4 pending separate license and compatibility review. The grouped 6.5 change failed five license tests.
+The refreshed main graph shows all three runtime packs at 10.0.16. All 12 previous alerts were fixed, zero open or dismissed.
+[Integration checks](https://github.com/KarabulutUmut/tabrilo/actions/runs/48883430125) at `41b601f` covered the four-install retention matrix and both upgrade paths.
+After earlier driver timeouts, the hosted job passed two actual Explorer cancellations with unchanged sources and empty receivers.
+It verified JPEG during checking, PNG during transfer, zero retained bytes across eight interruptions and signed relaunch.
+The [native audit](https://github.com/KarabulutUmut/tabrilo/actions/runs/48883435562) checked 11 pins and both platform-specific renderer digests.
+Mac packaging uses TDF's signed arm64 rebuild `082986e0cae7a351ff1aec9515dba3c453aec5c0`. Windows retains the independently verified MSI.
+Windows packaging, AppKit packaging, CodeQL and NuGet submission passed on [merged main](https://github.com/KarabulutUmut/tabrilo/commit/987b42dcaa2f2225ca6492f76d387662739e11a1/checks).
+Local Windows Release tests passed 20/21 with two-page offline exports. The temporary HKCU case was sandbox-blocked and passed in hosted CI.
+See the ignored `artifacts/verification/integration-030` evidence and external owner guides for receipts and command details.
+No production keys, publisher approval, tags, release or live feeds. Review the release tooling separately from the integrated application.
+The rehearsal uses isolated updater signatures. The Setup is unsigned and the Mac app ad hoc. The draft gate rejects preview evidence.
+The source volumes include replacement inputs, patches and rebuild instructions. Microsoft redistribution rights and recipient delivery remain pending.
 
 ## macOS installation and recovery
 
@@ -88,7 +92,7 @@ Physical macOS 15, mixed-scale displays and VoiceOver remain unverified. Externa
 
 ## Handoff
 
-1. Verify the coordinated rehearsal and live native audit on the integrated tree. Test signatures cannot authorize the unsigned preview.
-2. Verify main push checks, runtime dependency graph and alerts. Close #11 as superseded once the compatible versions land.
-3. Approve recipient access to matching sources and replacement materials, and confirm Microsoft redistribution rights.
-4. Choose publisher identities and updater key custody. Before public promotion, verify anonymous downloads and installed updates on both native platforms.
+1. Keep using both accepted installations. Investigate file loss or accidental moves immediately if reported.
+2. Review the 0.3.0 release tooling PR and its coordinated rehearsal separately. Keep the release and feeds disabled.
+3. Before public distribution, confirm redistribution rights, notices, recipient access, publisher identities and updater key custody.
+4. Verify exact signed bytes on both native predecessors, then obtain separate approvals for hosting, anonymous checks and feeds.

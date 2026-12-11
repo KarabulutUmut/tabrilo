@@ -21,17 +21,12 @@ sign="$work/sparkle/bin/sign_update"
 seed="$work/keys/test-seed"
 signature=$("$sign" -p --ed-key-file "$seed" "$zip")
 "$sign" --verify --ed-key-file "$seed" "$zip" "$signature"
-build=$(jq -er .build "$r")
 url="https://release.invalid/v$v/$asset"
-cat > "$work/feed.xml" <<XML
-<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
-<sparkle:channel>rehearsal-core-arm64</sparkle:channel><sparkle:version>$build</sparkle:version>
-<sparkle:shortVersionString>$v</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-<enclosure url="$url" length="$(stat -f%z "$zip")" sparkle:edSignature="$signature" type="application/zip" />
-</item></channel></rss>
-XML
+printf '%s' "$signature" > "$work/archive.sig"
+python3 -I scripts/macos-appcast.py "$r" "$work/archive.sig" "$(git rev-parse HEAD)" 1796149906 "$work/feed.xml" --rehearsal
 "$sign" --ed-key-file "$seed" "$work/feed.xml"
 "$sign" --verify --ed-key-file "$seed" "$work/feed.xml"
+(set -C; cat "$work/feed.xml" > test-feed.xml)
 feed=$(shasum -a 256 "$work/feed.xml" | cut -d' ' -f1)
 sed 's/rehearsal-core-arm64/rehearsal-core-x8664/' "$work/feed.xml" > "$work/changed.xml"
 if "$sign" --verify --ed-key-file "$seed" "$work/changed.xml"; then exit 1; fi

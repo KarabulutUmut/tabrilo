@@ -63,6 +63,9 @@ installed=$(find "$bundle" -type f -exec stat -f%z {} + | awk '{s+=$1} END {prin
 jq -n --arg channel "$(plutil -extract TabriloChannel raw -o - "$plist")" --arg source "$revision" --arg edition "$edition" --arg version "$version" --arg build "$build" \
   --arg file "$name" --arg digest "$hash" --arg cdhash "$cdhash" --argjson bytes "$bytes" --argjson installed "$installed" \
   '{source:$source,edition:$edition,renderer:"bundled",rendererBundle:"LibreOffice.bundle",version:$version,build:$build,platform:"macos",architecture:"arm64",minimumOS:"15.0",publisherMode:"ad-hoc",cdhash:$cdhash,channel:$channel,archive:$file,sha256:$digest,archiveBytes:$bytes,installedFileBytes:$installed}' > "$stage/review.json"
+if [ "${TABRILO_COORDINATED:-0}" = 1 ]; then
+    python3 -I scripts/native-evidence.py collect macos "$stage" "$install/office-results"
+fi
 sh tests/macos/check-bundled-renderer.sh "$install" "$root/tests/fixtures"
 status=$(git status --porcelain)
 [ -z "$status" ] || { echo "Package inputs changed during verification." >&2; exit 1; }
