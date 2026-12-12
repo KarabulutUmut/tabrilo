@@ -1,94 +1,72 @@
-# Tabrilo review status
+# Tabrilo status
 
-The owner accepted the corrected installed Windows 0.2.8 and native Mac glass appearances. Windows 0.2.0 remains the functional baseline. The Mac single-bundle implementation merged in PR #9.
-[Windows review PR #12](https://github.com/KarabulutUmut/tabrilo/pull/12) starts at merged main `6b16d0f284cae0e7cd042f71ca62220a456b7689`.
+## Supported distribution
 
-## Windows installation and evidence
+Tabrilo is a public, source-only GitHub project. [README](README.md) owns the build, launch and manual update commands.
+[PR #16](https://github.com/KarabulutUmut/tabrilo/pull/16) starts from `987b42d` and keeps the native application code unchanged.
+[Draft #15](https://github.com/KarabulutUmut/tabrilo/pull/15) remains separate. Only its Windows runtime notice correction
+and relevant first-use guidance carry forward. Dependencies, pins, lockfiles, updater identities and feeds are unchanged.
+No binary publication, startup registration, installer promotion, credential setup or release rehearsal is part of this handoff.
 
-The owner approved the current wheel, highlights, captions, typography and overall UI on both platforms. Preserve them.
-Start opened the installed 0.2.8 and the profile remained byte-identical with 19 recent entries. Offline exports passed with the installed renderer.
-The verified 0.2.4 and its 39 reproducible caches were removed, freeing 1,880,450,182 file bytes. The install root now holds 0.2.8 and recovery 0.2.7 in 3,759,903,427 bytes.
-See the local owner guide for the installed build, current shortcut, recovery executable and exact installer hashes.
+## Source build verification
 
-The readability package is 0.2.8 build `20261210-212010-4b8c3c2a`, source `d2c3f8ea968ca28caa59eb4efec30a566c8116da`.
-Windows CI, native Mac packaging and CodeQL passed for that source. The local processing suite passed 21/21, including real offline Office exports.
-The current evidence directory is `artifacts/verification/owner-review`. It includes private owner-specific data. Keep it off GitHub.
-- `windows-wheel-comparison.png` compares the original 0.2.4/0.2.7 wheels and the first 0.2.8 preview in composed windows.
-- `readability-comparison.png` shows both 0.2.8 builds on matched backdrops. On charcoal in the light app theme, sampled JPG contrast rose from 1.69 to 14.70.
-- `readability-desktop.log` records a native desktop run with glass required. The driver also checks ink contrast against both black and white backdrops.
-- `installation-before.json` and `installation-after.json` record the original 0.2.4 install and first daily upgrade. Profile bytes matched.
-- Five obsolete isolated installation remnants and one isolated fixture profile were removed. The main LocalAppData profile is preserved.
-- Four consecutive full installs measured 1,879,957,327, 3,759,914,648, 3,759,914,647 and 3,759,914,652 bytes.
-  Both retained executables passed self-checks. The isolated uninstall passed. See `retention-053338e/measurements.json`.
-- The previous 0.2.4 physical 20-case Explorer/Desktop matrix remains historical evidence under `artifacts/verification/windows-bundled`.
-  The owner deferred physical Explorer/Desktop cases for PR #12 on accepted Windows 0.2.8, **0/20 completed**. Historical 0.2.4 passed 20/20.
-  Two hosted Explorer cancellations at `3a2c890` used an isolated build. Mixed-DPI and negative-origin monitors remain open.
-  Keep the matrix for future regressions. Investigate file loss or accidental moves immediately. No repeat acceptance requested.
+Native Windows 10 Home 22H2 x64 build 19045.6466, PowerShell 7.6.9, Git 2.56.0.windows.4 and SDK 10.0.405 on PATH.
+Evidence is ignored under `artifacts/source-check/`. No existing installation, profile or recovery copy was used as a fixture.
+Cloned the public repository, checked out the review branch from a local remote and ran `.\scripts\build-local.ps1`.
+The first run produced the full local payload but exposed a stale zero-byte lock. The corrected helper explicitly sets delete-on-close.
+After removing that verified empty test lock, `git pull --ff-only` advanced `aaf0456` to `6de4b10`.
+The initial, fast-forward and repeat builds each exited 0 with a 1,877,281,780-byte output.
+The repeat checkout totaled 3,574,421,323 bytes and contained one published output. See `initial.log`, `fast-forward.log` and `repeat.log`.
+The six exceptions listed in [Microsoft's Windows .NET notices](https://github.com/dotnet/core/blob/main/license-information-windows.md)
+were present in the x64 output. See `initial-measure.log`, `fast-forward-measure.log` and `repeat-measure.log`.
+A damaged qpdf cache and an exclusive access conflict each returned 1. App and receipt hashes matched, then
+`Tabrilo.exe --self-check` returned 0. See `refusals.log`. Local Home was deliberately left closed.
+The additional checks at `4970e10` passed another fast-forward rebuild with one output (`current.log` and `current-measure.log`).
+With `TABRILO_TEST_OFFICE` pointing to the local payload's `tools/office/program/soffice.com`,
+`.\scripts\test.ps1 -Configuration Release` exited 0, 21/21. See `tests.log` and the clone's `artifacts/tests/20261212-173107-28388/office`.
+pypdf and Pillow confirmed distinct second pages, expected text and decodable JPEG/PNG exports (`decode.log`).
+`.\scripts\test-office-integrity.ps1 -Payload .\artifacts\local\windows-x64` exited 0 (`office-integrity.log`).
+The installed upgrade, separate photo sample and cross-volume move were outside the local suite.
 
-## Final Windows checks
+### GitHub Actions
 
-The accepted Setup SHA-256 is `5D0F77E3058E085C8D083B6DFAE39A6A87A9F53A253BD110D954178C7810DDD5`.
-Start and the running executable matched the corrected payload. Daily cache was empty. Nothing was reinstalled on the daily identity.
-Private evidence lives under `artifacts/verification/final-windows`. On Windows 10 build 19045, ordinary Quit left zero new bytes
-during transfer and after verification. Forced termination left 655,360 and 622,387,109 bytes respectively. Another partial run left 3,145,728 bytes.
-The new isolated handoff ran full Setup with a test update signature. The daily build predates interruption fixes. The disposable installation and profile were removed. Both daily registered versions remained.
-The synthetic installer retained unknown, altered, linked, incomplete and locked entries. The offline release fixtures reject altered feeds, receipts and bytes.
-The first hosted run found a partial name still visible immediately after forced exit and a sampler racing a retiring directory.
-The transfer now unlinks its name even with another reader open. The sampler avoids retiring versions and records vanished stages.
-Use the external owner guide for measurements and final CI links. Native publisher, hosted delivery and physical drag evidence remain distinct.
+Verified with evidence at `6de4b10` on [Windows](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718594),
+[macOS](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718533) and [CodeQL](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718530).
+See the [current PR checks](https://github.com/KarabulutUmut/tabrilo/pull/16/checks) for subsequent guard and documentation changes.
+Both native `./scripts/test-source.ps1` jobs exited 0 with fresh public clones. Each used the documented build command on
+the PR revision, repeated it, rejected a damaged dependency and unknown output, then ran `git pull --ff-only` and rebuilt.
 
-## Maintenance and release preparation
+- Windows Server 2025 x64 launched `artifacts/local/windows-x64/Tabrilo.exe` on a disposable desktop.
+  Home produced a decoded JPEG from HEIC and two-page PDFs from DOCX and PPTX, preserving input hashes and page-two links.
+  A locked executable prevented replacement. The separate native tests covered high contrast, fallback and cross-volume cancellation.
+- Apple Silicon macOS 15.8.3, Xcode 16.4 and Git 2.56.1 ran `sh apps/macos/build.sh`.
+  Initial and repeat builds measured 1,176,817,616 checkout bytes, including 820,602,571 output bytes.
+  `open artifacts/development.noindex/core/Tabrilo.app` launched the correct process and blocked a live replacement.
+  The app's `--self-check` and `--office-check` verified image conversion, two-page PDF, PNG and JPG exports and intact sources.
+  Temporary media and Office results stayed in the runner's `media` and `office-results` directories.
 
-[PR #10](https://github.com/KarabulutUmut/tabrilo/pull/10) updates the verified CodeQL pin. Merged at `8b56388` after verification of both v4.39.5 pins and required checks.
-[PR #11](https://github.com/KarabulutUmut/tabrilo/pull/11) combined image, archive and PDF dependencies. PDFsharp 6.5 caused five Windows license-test failures.
-PR #12 updates SharpCompress and Magick.NET independently, keeps PDFsharp 6.2.4 and separates grouped updates. Its locked NuGet advisory report contained no findings.
-The native audit checks 11 release and platform-specific package pins, including both Office digests. The old scheduled job returned HTTP 403 before qpdf's result. Its log did not contain rate-limit headers.
-The current audit includes authenticated, host-scoped requests, bounded retries and component diagnostics. qpdf and the .NET SDK/runtime were serviced.
+`./scripts/check-docs.ps1 -SelfTest` and `./scripts/check-manifests.ps1` passed locally and in native CI.
+The source tests compare the PR tip with GitHub's integration commit and fast-forward between them when their trees match.
+The disposable checkout uses a local upstream for this step. No test creates remote commits, tags, or downloadable apps.
+The standard processing suite and the tests of the source-built executables are separate. No signed release is claimed.
 
-Mac restoration verifies TDF's signed arm64 rebuild, revision `082986e0cae7a351ff1aec9515dba3c453aec5c0`. Windows retains the independently verified MSI.
-Clean native packaging and offline exports passed at integration `053338e`. The two-asset rehearsal at that commit is recorded in `preview-053338e/candidate.json`.
-The Mac renderer source archives, codec sources, static replacement inputs and 21 deployed Windows App SDK files are indexed locally.
-The replacement libde265 build linked successfully and decoded HEIC. Recipient delivery and CRT entitlement still need approval.
-The production keys and feeds are unset. Preparing a future protected draft requires separate authorization, native verification records and approved bytes.
+## Preserved desktop references
 
-## macOS installation and recovery
+The owner approved both native glass treatments. Windows 0.2.0 is the functional baseline.
+The corrected installed Windows 0.2.8 is build `20261210-212010-4b8c3c2a` from `d2c3f8e`. Recovery is 0.2.7.
+Historical private evidence under `artifacts/verification/owner-review` and `artifacts/verification/final-windows` includes
+native contrast captures, installed checks, retention, update and profile preservation evidence. Keep it off GitHub.
+Physical Windows Explorer/Desktop checks on 0.2.8 remain owner-deferred, **0/20**. Historical 0.2.4 passed 20/20.
+Hosted keyboard tests and prior cancellation checks cannot substitute for that matrix. No repeat acceptance was requested.
 
-The canonical app is `~/Applications/Tabrilo.app`, version 0.2.3, build 1796149906, source `4e59c19720bcf880efc07bd685aedf3999c6978f`.
-The arm64 ZIP and `review.json` are under `artifacts/package/macos/<source>/core`. The ZIP is 330,622,213 bytes and the app contains 820,749,995 regular-file bytes.
-ZIP SHA-256 `d0317c1c8ca276aa251c963f5a46eb7c4ef70d76ca5c6d0663c461824fa2b9d3`.
-The actual 0.2.2 recovery ZIP, build 1796127222, source `3fcf7a2bb347b63e1a9469f043bed1e053fd8e10`, remains at the same package root.
-It is 5,605,543 bytes, with 14,880,204 installed file bytes. The external engine and its selection remain available for recovery.
-The external Tabrilo Owner Guide has the launch, build, install, test and recovery commands.
+The accepted Mac installation is 0.2.3 build 1796149906 from `4e59c19` in `~/Applications/Tabrilo.app`.
+The retained 0.2.2 external-renderer recovery archive is from `3fcf7a2`. Preserve both archives and the prior engine.
+Historical evidence under `artifacts/verification/macos/bundled/sealed` covers the M3 MacBook on macOS 26.6.2,
+independent page decoding, installed migration and recovery, Finder ownership, cancellation and permission readback.
+Existing desktop evidence applies to those installations. The new CI runs do not establish physical Finder or Explorer behavior,
+privacy grants after a rebuild, mixed-scale displays, external clipboard replacement or VoiceOver.
 
-## Verification on the Apple M3 MacBook, macOS 26.6.2
+## Next actions
 
-Evidence is under `artifacts/verification/macos/bundled/sealed`. Command receipts contain arguments, exit codes and output paths.
-The package passed ZIP round-trip inventory, executable modes, symlinks, nested signatures and renderer substitution/corruption failures.
-With a clean profile, both two-page fixtures exported PDF, PNG and JPG. Independent checks decoded every page with pypdf, Poppler and Pillow.
-They confirmed distinct second pages, passive links, page fields and preserved input hashes. Instrumented hyperlinks received zero connections.
-During installed conversions, 122 Dock samples included 65 with the renderer running, zero extra Dock items and zero remaining processes after cancellation and failure.
-The DOCX worker produced its first and repeat PDFs in 3.331 s and 2.777 s, versus 5.957 s and 2.806 s on 0.2.2. These are individual samples.
-
-The signed local migration used the actual 0.2.2 executable and a 330,623,003-byte archive. Sparkle replaced and relaunched it after consent.
-The new app converted both formats with the old external engine unavailable. Shortcuts, history, preferences and the synthetic export survived.
-The locked local recovery restored the original binary and settings, then converted with the old engine. Canonical promotion preserved the owner profile hash.
-Signed-feed scheduling, opt-out, cancellation/retry, tamper rejection and blocked redirects passed. Incompatible channel, architecture, minimum OS and stale offers were rejected.
-Native file publication and cross-volume tests, profile migration, workflow manifests and the documentation validator with failure cases passed.
-
-## Native desktop evidence
-
-Normal LaunchServices launch reports Accessibility and Input Monitoring enabled after the owner's grant for this ad-hoc build.
-Home was usable in 0.304 s at 99,664 KiB idle RSS, versus 0.372 s at 99,760 KiB on 0.2.2.
-Native Finder drags switched Convert, Tools and Actions with Home open and closed. Outside, center, gap and Escape cancellations preserved the source and receiving folder.
-Leaving and returning published exactly one adjacent JPEG. Float copied one file with matching hashes. Keyboard and Finder captures show the frosted wheel.
-Applications search showed one Tabrilo result and activated the same canonical process as Finder. Accessibility showed one enabled Tabrilo row.
-The embedded renderer had no application-search entry, document handler, login helper or Dock item. Independent Office installations were preserved.
-The installed receipts, captured wheel treatments, permission readback and Finder evidence path are in the `installed` directory under the evidence root.
-Physical macOS 15, mixed-scale displays and VoiceOver remain unverified. External clipboard replacement was outside this run.
-
-## Handoff
-
-1. Verify the coordinated rehearsal and live native audit on the integrated tree. Test signatures cannot authorize the unsigned preview.
-2. Verify main push checks, runtime dependency graph and alerts. Close #11 as superseded once the compatible versions land.
-3. Approve recipient access to matching sources and replacement materials, and confirm Microsoft redistribution rights.
-4. Choose publisher identities and updater key custody. Before public promotion, verify anonymous downloads and installed updates on both native platforms.
+1. Review the source-only change without merging or closing the other PRs.
+2. Keep dependency updates separate. Review each new pin, license and lockfile, then repeat native source verification.

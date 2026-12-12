@@ -8,8 +8,11 @@ cd "$root"
 # "core" is the installed compatibility identity.
 edition=core
 [ "${1:-core}" = core ] || { echo "Build the canonical Tabrilo app with no edition argument." >&2; exit 2; }
-default="$root/artifacts/development.noindex/core"
-dest=${2:-$default}
+if [ "$#" -lt 2 ]; then
+    xcodebuild -version
+    exec /usr/bin/python3 -B apps/macos/local_build.py
+fi
+dest=${2:?Choose a fresh staging directory}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd -P)
 work=$(mktemp -d "$dest/build.XXXXXXXX")
@@ -103,14 +106,5 @@ xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" -F "$conten
 # The renderer retains its upstream signature. Seal the completed review app last.
 codesign --force --sign - "$bundle"
 codesign --verify --strict --deep "$bundle"
-if [ -e "$dest/Tabrilo.app" ]; then
-    [ "$dest" = "$default" ] || { echo "Choose a fresh output directory." >&2; exit 2; }
-    prior=$(plutil -extract CFBundleIdentifier raw -o - "$dest/Tabrilo.app/Contents/Info.plist")
-    case "$prior" in com.karabulutumut.tabrilo|"$id") ;; *) exit 2;; esac
-    mv "$dest/Tabrilo.app" "$work/previous.app"
-fi
-if ! mv "$bundle" "$dest/Tabrilo.app"; then
-    if [ -e "$work/previous.app" ]; then mv "$work/previous.app" "$dest/Tabrilo.app"; fi
-    exit 1
-fi
-printf '%s\n' "$dest/Tabrilo.app"
+[ ! -e "$dest/Tabrilo.app" ] && [ ! -L "$dest/Tabrilo.app" ] || { echo "Choose a fresh output directory." >&2; exit 2; }
+mv "$bundle" "$dest/Tabrilo.app"

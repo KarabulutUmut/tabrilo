@@ -4,7 +4,9 @@
 
 Preserve accepted Windows functionality and the owner-approved appearance on both platforms.
 Keep the corrected installed Windows 0.2.8 and native Mac glass as the design references, including wheel geometry and acquired drag ownership.
-Ship one owner-facing package per platform and architecture with bundled offline Word and PowerPoint rendering.
+Support one source-built app per checkout on Windows x64 and Apple Silicon, including offline Word and PowerPoint rendering.
+Keep distribution source-only and updates manual. Preserve daily installs, profiles, recovery copies and build archives.
+Test the README commands in clean native clones before claiming success. Never upload runnable bundles to CI artifacts.
 Verify changes affecting WPF material or Explorer interaction on a native desktop. No further redesign is requested.
 Use C#/.NET 10/WPF on Windows and Swift/AppKit on macOS. Do not substitute a web UI or cross-platform UI framework.
 Write original application code and assets from this specification and primary dependency/platform documentation.
@@ -70,8 +72,8 @@ Archive extraction must enforce on-disk containment and streamed resource limits
 PDF metadata removal must not leave previous incremental metadata revisions in the output.
 Keep passwords and signing keys out of source, logs, process arguments, app bundles, and public CI artifacts.
 Never bypass updater verification, even when production signing credentials are absent.
-Use ephemeral test keys only in an isolated test channel. Exercise identity-preserving updates, including the Mac external-to-bundled renderer migration and legacy fixtures.
-A deliberate edition switch has its own test. Production key generation and credential upload require owner approval.
+Use ephemeral test keys only in an isolated test channel. Keep legacy updater, renderer migration and edition-switch tests isolated.
+Do not configure production keys, feeds, notarization or signing for source builds.
 
 ## Git and release discipline
 
@@ -80,8 +82,7 @@ Do not force-push, reset/delete user changes, publish releases/tags, or change r
 Use local, reviewable commits for the first build task. Do not invent Git author addresses.
 After a one-time empty-repository bootstrap, use a pull request for changes to main.
 CI must give untrusted PR jobs no signing credentials and minimal token permissions.
-Public stable releases require tested packages and authentic signatures, not merely a successful build or checksum.
-Unconfigured signing must block trusted release publication, not block ordinary local development or non-production tests.
+No public binary releases. Leave signing and publication gates closed and keep local builds independent of paid identities.
 
 ## Verification and reporting
 

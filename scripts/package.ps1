@@ -15,7 +15,8 @@ param(
     [ValidateSet('Debug','Release')] [string] $Configuration = 'Release',
     [ValidatePattern('^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$')] [string] $Version,
     [switch] $DevelopmentCore, [switch] $PayloadOnly, [switch] $StableCandidate, [switch] $IsolatedTest,
-    [string] $IsolatedPublicKey, [ValidatePattern('^Tabrilo-Isolated(-[a-f0-9]{12})?$')] [string] $IsolatedId = 'Tabrilo-Isolated', [switch] $Help
+    [string] $IsolatedPublicKey, [ValidatePattern('^Tabrilo-Isolated(-[a-f0-9]{12})?$')] [string] $IsolatedId = 'Tabrilo-Isolated',
+    [ValidatePattern('^[0-9a-f]{32}$')] [string] $LocalStage, [switch] $Help
 )
 if ($Help) { Get-Help $PSCommandPath; exit 0 }
 . "$PSScriptRoot/common.ps1"
@@ -48,6 +49,16 @@ try {
     if ($LASTEXITCODE -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'A source commit is required.' }
     $run = [DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
     $output = Join-Path $TabriloRoot "artifacts/package/$channel/$Version/$run"
+    if ($LocalStage) {
+        if (!$PayloadOnly -or !$includeOffice -or $channel -ne 'local' -or $Configuration -ne 'Release') {
+            throw 'Source builds require the full local Release payload.'
+        }
+        $output = Join-Path $TabriloRoot "artifacts/local/.build-$LocalStage"
+        $stage = Get-Item -LiteralPath $output -Force
+        if (!$stage.PSIsContainer -or $stage.LinkType -or (Get-ChildItem -LiteralPath $output -Force)) {
+            throw 'Expected a fresh local build directory.'
+        }
+    }
     $payload = Join-Path $output 'payload'
     $null = New-Item -ItemType Directory -Path $output -Force
     Invoke-TabriloDotnet @('restore', $TabriloProjects.Solution, '--locked-mode')
@@ -100,9 +111,9 @@ try {
         !(Test-Path -LiteralPath (Join-Path $payload 'tools/qpdf/qpdf.exe'))) {
         throw 'The payload is incomplete.'
     }
-    Write-Output "Application: $(Join-Path $payload 'Tabrilo.exe')"
     $check = Start-Process (Join-Path $payload 'Tabrilo.exe') -ArgumentList '--self-check' -Wait -PassThru -WindowStyle Hidden
     if ($check.ExitCode) { throw "Packaged application self-check failed ($($check.ExitCode))." }
+    if (!$LocalStage) { Write-Output "Application: $(Join-Path $payload 'Tabrilo.exe')" }
     if ($PayloadOnly) { exit 0 }
 
     . "$PSScriptRoot/compile-installer.ps1"

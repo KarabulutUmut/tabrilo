@@ -1,145 +1,112 @@
 # Tabrilo
 
-**Your files. Ready to share.**
+Build Tabrilo from source to work locally with images, PDFs, QR codes and archives.
+Both native apps include offline Word and PowerPoint conversion. There are no public installers or automatic updates.
 
-Tabrilo is a native desktop toolkit for working locally with images, PDFs, QR
-codes and archives. The Windows development build uses WPF and .NET 10. The
-macOS app uses Swift and AppKit. Both platforms process user files locally.
+## Quick start
 
-Tabrilo is in development and has no approved public release. See
-[STATUS.md](STATUS.md) for verification and remaining acceptance work.
+Install [Git](https://git-scm.com/install/) and the tools for your platform.
 
-## Windows development
+- **Windows x64** · Windows 10 build 19041 or newer, [PowerShell 7 x64](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows)
+  and the [Windows x64 .NET SDK 10.0.405](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) on PATH.
+  The exact SDK is pinned in [global.json](global.json).
+- **Apple Silicon** · macOS 15 or newer and full [Xcode](https://developer.apple.com/xcode/) with a macOS 15 or newer SDK.
+  Open Xcode once to finish setup. Select it under **Xcode → Settings → Locations → Command Line Tools**.
+  Run Terminal natively on arm64. The clean build was tested with Xcode 16.4.
 
-Run from the repository root in native PowerShell 7. Install the Windows x64
-.NET SDK version in [global.json](global.json) on PATH, or extract the
-matching SDK archive into `.tools/dotnet`. The Microsoft archive URL and
-SHA-512 digest are in [shared/dependencies.json](shared/dependencies.json).
+Choose a short, writable local path where you can keep the clone. The build reads the Git commit, so use Git
+instead of downloading a source ZIP. Quit any other Tabrilo copy first. Copies may share settings, history and wheel ownership.
 
-```powershell
-.\scripts\restore-tools.ps1 -Validation
-.\scripts\doctor.ps1
-.\scripts\check-manifests.ps1
-.\scripts\test.ps1 -Configuration Release
-.\scripts\run.ps1 -Configuration Release
+```sh
+git clone https://github.com/KarabulutUmut/tabrilo.git
+cd tabrilo
 ```
 
-The test script runs the documentation budget self-test and builds in locked
-NuGet mode. Tool restore verifies qpdf and actionlint before extraction. The
-archive copies and NuGet packages are cached under `.tools` and `.nuget`.
-For a build without tests, run `.\scripts\build.ps1 -Configuration Release`
-after restoring tools.
-
-After reviewing a dependency bump in a clean worktree, run
-`.\scripts\refresh-locks.ps1` using the pinned SDK. Review the versions and
-content hashes in every changed `packages.lock.json`, then verify the
-committed changes with a locked restore in a clean checkout. CI uses locked
-restore for the Windows build.
-
-Build the standard Windows x64 installer with the verified offline converter included.
+**Windows** · In PowerShell 7, build and then open the app on success.
 
 ```powershell
-.\scripts\restore-tools.ps1 -Installer -Office
-.\scripts\package.ps1 -Configuration Release
+.\scripts\build-local.ps1
 ```
 
-Setup and its checksum are printed under `artifacts/package/local`. Add `-PayloadOnly` for a runnable folder.
-`-DevelopmentCore -PayloadOnly` produces a developer test payload that cannot pass release preparation.
+```powershell
+.\artifacts\local\windows-x64\Tabrilo.exe
+```
 
-The Release suite writes evidence under `artifacts/tests`. Run `.\scripts\test-desktop.ps1` on a Windows desktop.
-Run `.\scripts\test-installer.ps1` for repair, conflict and uninstall checks.
-Run `.\scripts\rehearse-update.ps1` for the installed full-to-full update with an isolated key and feed.
-Set `TABRILO_TEST_UPDATE_UI=1` on an interactive test desktop to exercise both consent dialogs and relaunch.
-Use `.\scripts\test-legacy-migration.ps1 -LegacyInstaller $legacy` with a retained 0.2.0 isolated predecessor.
-
-## First run
-
-With Tabrilo running, drag files in Explorer and tap a mode key. Shift shows
-formats, Ctrl shows relevant tools, and Alt shows Share, Float, Copy, Move,
-Copy Path and Terminal. Release the key and drop on a slice. Releasing over
-the center, a gap, or outside cancels the wheel. Escape cancels the held drag.
-Ctrl+Space opens the keyboard wheel for Home’s selection. Use arrows and Enter.
-Closing Home keeps the app in the notification area when tray mode is enabled.
-Choose **Quit Tabrilo** from its tray menu before launching another build.
-
-Conversions write beside each source. JPG uses a white background and quality
-88 by default. PDF pages render at 150 DPI. Multiple pages or split parts go
-into a new sibling folder. Combined images use full-path order and ask for
-a destination when their parents differ. Jobs is available on request.
-
-Word & PowerPoint conversion — Included, works offline. Drop DOCX or PPTX on PDF, PNG or JPG.
-Setup includes the privately launched LibreOffice engine and its licenses. Editable PDF reconstruction is deferred.
-
-In Redact, drag to draw a mask, drag the mask to move it, or drag a corner to
-resize it. Use Delete to remove the selected region. Copy result processes the
-current edits. Paste into another program and compare it with the lossless PNG
-from Save copy. Development builds show their version and commit in the title.
-
-## Distribution and updates
-
-No public release is available. The proposed 0.3.0 downloads are a Windows x64 Setup
-(Windows 10 build 19041+, about 622 MB) and an Apple Silicon ZIP (macOS 15+, about 320 MB).
-Open Windows Setup as your user. On Mac expand the ZIP and move Tabrilo.app to ~/Applications.
-The first production-configured installation will be manual on both platforms.
-
-The Windows installer stages each version under the current user's Programs
-folder. Settings and history live in LocalAppData outside that folder.
-A healthy upgrade retains one verified previous version. The installer leaves unrecognized contents for inspection.
-After quitting Tabrilo, use the retained executable for temporary recovery. Use the Start shortcut to return to the active build.
-Rerun the identical installer to repair missing files. Setup rejects conflicting bits at the same version.
-Install the newer full Setup explicitly over legacy Core or Office. There is one shortcut and one uninstall entry.
-The internal Office compatibility identifier is preserved in signed updates. Legacy Core requires a manual transition.
-Review builds identify the version, channel and source revision and have no configured update feed.
-
-Pass the absolute Setup path to `.\scripts\prepare-release.ps1 -Installer $setup` to validate the payload receipt,
-checksum, installer identity and packaged self-check. It writes a local promotion manifest and adjacent `review.json`.
-Material dispositions in `packaging/materials.json`, publisher signing and production update trust gate public distribution.
-Run `.\scripts\restore-office-materials.ps1 -External` for the pinned LibreOffice source and external build inputs.
-Use `.\scripts\inspect-office-materials.ps1 -OfficeDirectory $officeDirectory` on the payload's `tools/office` folder
-to reconcile its files with the upstream MSI and index the bundled license sections.
-Run `./scripts/restore-mac-office-materials.ps1` and `./scripts/restore-codec-materials.ps1` to stage the pinned source archives.
-Run `./scripts/restore-mac-native-materials.ps1` for the pinned Mac libraries, updater source, redirect header and patches.
-From the manual Windows CI workflow, select the coordinated option to build both native packages and collect the unpublished preview.
-The candidate-preview artifact contains checksums, both feed previews and the candidate manifest. Production signing remains disabled.
-The native rehearsal receipts also record signatures made with temporary test keys. These cannot promote a preview.
-On the release verification host, use Python 3.11+ with cryptography for the offline Ed25519 checks.
-Run `python -I tests/maintenance/test_release.py` and `python -I tests/maintenance/test_audit.py` without network access.
-Review NSIS against its official release, compiler and stub licenses. Review actionlint against the upstream release and checksum.
-Update the native pins, restore the verified tools, then exercise the fixture installer and workflow linter before accepting either bump.
-On a VS 2026 x64 C++ build machine, `.\scripts\relink-magick.ps1` rebuilds the HEIC delegate and verifies a decode.
-
-## macOS build
-
-Build on Apple Silicon with Xcode, a macOS 15 or newer SDK and internet access for the pinned build inputs. Review packages run offline.
+**Mac** · In Terminal, build and then open the app on success.
 
 ```sh
 sh apps/macos/build.sh
-sh apps/macos/test-file-operations.sh --cross-volume
-sh apps/macos/package.sh
-sh apps/macos/install-review.sh "$PWD/artifacts/package/macos/$(git rev-parse HEAD)/core"
-open "$HOME/Applications/Tabrilo.app"
 ```
 
-Package a clean commit. Keep its inspected arm64 ZIP and receipt for promotion. To roll back, promote the retained predecessor.
-The app includes the signed LibreOffice renderer. DOCX and PPTX export to PDF, PNG and JPG offline on first use.
-Settings → Integration shows renderer health and component notices. Only a conversion starts the sandboxed renderer.
+```sh
+open artifacts/development.noindex/core/Tabrilo.app
+```
 
-Choose files or drop them on Home. During a Finder drag, tap Shift for Convert, Control for Tools or Option for Actions.
-For keyboard use, select files on Home, choose **Open wheel**, then use the mode keys, arrows and Return.
-The default wheel shortcut is Command-Shift-Space. Settings → Shortcuts changes app/editor bindings and the three mode keys.
-Settings → Integration shows Finder permission and gesture ownership. Grant Accessibility if you want global Finder gestures.
-Open ~/Applications/Tabrilo.app for daily use. Outputs remain beside originals by default.
-Copy Path separates exact Unicode paths with a newline. Recent results stores up to 50 published references.
-Choose **Quit Tabrilo** to exit. Closing Home keeps the menu-bar app running when background mode is enabled.
-Regular packages have an unconfigured update channel. See [STATUS.md](STATUS.md) for installed rehearsal and desktop evidence.
+The Mac folder name `core` is internal. It contains the complete app, signed locally with an ad hoc signature.
+Neither build installs the app, opens Home, registers startup or changes privacy settings.
+To quit, choose **Quit Tabrilo** from the Windows notification area or Mac menu bar.
+Closing Home may leave Tabrilo running.
 
-## Licensing and specification
+## Update later
 
-Tabrilo's original code is [MIT-licensed](LICENSE). Bundled components retain
-their individual terms. See [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)
-and the package's licenses directory.
+1. Finish or cancel active jobs and quit Tabrilo. Return to the root of your clean clone on `main`.
+2. Run `git pull --ff-only`. If it fails, stop and check `git status`. Keep your local changes safe.
+3. After a successful pull, check for changed prerequisites and repeat the same build command above.
+   Reopen the same path after the build succeeds.
 
-[PRODUCT.md](PRODUCT.md) defines scope and safety behavior.
-[ARCHITECTURE.md](ARCHITECTURE.md) defines implementation and release boundaries.
-[UI_SYSTEM.md](UI_SYSTEM.md) describes the native experience.
-[AGENTS.md](AGENTS.md) governs repository work and documentation limits.
+This updates only the copy inside the clone. Tabrilo never pulls or runs new source in the background.
+Moving the clone changes the launch path. Deleting it also deletes this build and its local caches.
+Keep personal files and exports outside the clone. Settings and recent results live separately in the user profile.
+
+## Downloads and space
+
+Use a network connection for cloning, pulling and restoring build dependencies. Processing works offline,
+including the first DOCX or PPTX export. You do not need Microsoft Office or a separate LibreOffice installation.
+
+| Platform | Verified build inputs | Approximate space after building |
+| --- | --- | --- |
+| Windows | Locked NuGet packages, qpdf and LibreOffice | 3.6 GB for the checkout, including a 1.88 GB app folder |
+| Mac | Sparkle framework and source, libarchive, libwebp, qpdf and LibreOffice | 1.18 GB for the checkout, including a 0.82 GB app |
+
+Allow room for a second copy during rebuilds, plus temporary files, filesystem overhead and developer tools.
+Plan for about 7 GB free on Windows and 4 GB on Mac, excluding the SDK or Xcode.
+The build caches live in `.tools` and, on Windows, `.nuget`. Tool versions and checksums are in the
+[Windows](shared/dependencies.json) and [Mac](shared/macos-dependencies.json) inventories.
+
+## If a build stops
+
+Keep the previous output intact. Quit Tabrilo fully, close files in its build folder and retry.
+If an older error message mentions Setup or reinstalling, use the source build command to repair this copy.
+If the helper reports an unfamiliar or changed output, inspect it and move the entire
+`artifacts/local/windows-x64` or `artifacts/development.noindex/core` directory somewhere safe before rebuilding.
+For a failed checksum, set aside the named cache file so the helper can download it again.
+Keep verification enabled. A plain Windows development build omits the Office renderer.
+
+## Working with files
+
+Drop files on Home or start dragging in Explorer or Finder. Tap **Shift** for Convert, **Control** for Tools,
+or **Alt** on Windows and **Option** on Mac for Actions. Release the key and drop on an enabled slice.
+You can return to the wheel while still holding the file. Once the wheel owns the drag, releasing outside,
+in the center or in a gap cancels it. Escape cancels too.
+
+On Mac, see **Settings → Integration** for gesture ownership and permissions. Grant Accessibility in
+**System Settings → Privacy & Security** for global Finder gestures. Check Input Monitoring there if prompted.
+After moving or rebuilding the app you may need to review the grant. Home works without global gestures.
+
+For keyboard use, select files on Home and choose **Actions wheel** on Windows or **View → Open wheel** on Mac.
+Use arrows and Enter or Return. Choose PDF, PNG or JPG for DOCX and PPTX. Check fonts and pagination in the result.
+Conversions save beside each original by default. Multiple page images go in a new sibling folder.
+In Redact, draw and adjust opaque masks, then choose Save copy or Copy result. The original remains unchanged.
+
+## Contributing
+
+Windows uses C# and WPF on .NET 10. Mac uses Swift and AppKit.
+Keep dependency changes separate. Review each new pin and license, refresh NuGet locks with
+[refresh-locks.ps1](scripts/refresh-locks.ps1) and inspect the resulting content hashes before verifying a locked restore.
+Native CI tests the [Windows](scripts/build-local.ps1) and [Mac](apps/macos/build.sh) build paths on disposable runners.
+[STATUS.md](STATUS.md) distinguishes those checks from desktop acceptance.
+
+Tabrilo's original code is [MIT-licensed](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt)
+and the included upstream licenses in `licenses` on Windows or `Contents/Resources/licenses` on Mac.
+
+[Product](PRODUCT.md) · [Architecture](ARCHITECTURE.md) · [UI system](UI_SYSTEM.md) · [Agent instructions](AGENTS.md)
