@@ -204,8 +204,27 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  source:
+    name: Windows x64 source build and exports
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Build, repeat, reject failed replacement, update and convert in Home
+        shell: pwsh
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/test-source.ps1
+
   package:
     name: Bundled Windows x64 installer
+    if: github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: windows-2025
     timeout-minutes: 45
