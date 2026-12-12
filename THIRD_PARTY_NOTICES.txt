@@ -1,8 +1,9 @@
 Tabrilo Windows x64 third-party components
 
 The generated package's licenses directory includes upstream terms selected from
-the locked NuGet packages, the qpdf release, .NET runtime notices and the NSIS
-COPYING file. Exact versions and asset SHA-256 digests are in shared/dependencies.json.
+the locked NuGet packages, the qpdf release and .NET runtime notices. Only
+installer builds include NSIS and its COPYING file. For pinned tool versions
+and asset SHA-256 digests see shared/dependencies.json.
 NuGet package content hashes and transitive dependencies are in packages.lock.json.
 
 Magick.NET 15.1.2, copyright Dirk Lemstra. Apache-2.0 wrapper.
@@ -22,6 +23,15 @@ The vendor's Windows distribution includes Microsoft C/C++ runtime binaries.
 NSIS 3.13 installer code uses the licenses supplied in the NSIS COPYING file.
 The published self-contained .NET Desktop 10.0.16 runtime includes Microsoft and
 third-party components. See the upstream runtime license and third-party notices.
+Microsoft lists six Windows exceptions to the general MIT license at
+https://github.com/dotnet/core/blob/main/license-information-windows.md.
+The .NET Library License covers coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+PresentationNative_cor3.dll, vcruntime140_cor3.dll and wpfgfx_cor3.dll.
+https://dotnet.microsoft.com/dotnet_library_license.htm
+The Windows SDK license covers D3DCompiler_47_cor3.dll.
+https://learn.microsoft.com/legal/windows-sdk/license
+Review the separate Microsoft runtime copies in qpdf and LibreOffice under
+the applicable Visual Studio redistribution terms before distribution.
 Windows.Data.Pdf is a system component supplied by Windows.
 Vortice.Direct3D11, DirectX and DXGI 3.8.3 and Vortice.Mathematics 2.1.0
 provide managed bindings to Windows graphics APIs. SharpGen.Runtime and
@@ -29,14 +39,14 @@ SharpGen.Runtime.COM 2.4.2-beta are the locked dependencies of those bindings.
 The three upstream MIT license texts accompany the Windows package.
 
 The self-contained Windows App SDK Interactive Experiences 2.7.0 and Base 2.7.0
-are distributed under Microsoft's Windows App SDK license. The installer includes their license texts.
+are distributed under Microsoft's Windows App SDK license. The local payload includes their license texts.
 
 Windows packages include LibreOffice 26.8.3 by The Document Foundation.
 See tools/office/license.txt, LICENSE.html, NOTICE and CREDITS.fodt for the
 MPL-2.0 and bundled component terms. Review source availability and redistribution
 obligations before distributing this development build.
 
-Tabrilo macOS Apple Silicon review components
+Tabrilo macOS Apple Silicon components
 
 See shared/macos-dependencies.json for the upstream Mac payloads and hashes.
 Tabrilo includes Sparkle 2.10.1 (MIT and included third-party notices),
