@@ -89,7 +89,7 @@ try {
         $null = [IO.Directory]::CreateDirectory($path)
         Assert-PlainDirectory $path
     }
-    $lock = [IO.FileStream]::new("$parent/.building", 'CreateNew', 'Write', 'None', 4096, 'DeleteOnClose')
+    $lock = [IO.FileStream]::new("$parent/.building", 'CreateNew', 'Write', 'None', 4096, [IO.FileOptions]::DeleteOnClose)
     Assert-Idle $target
     $prior = [IO.Directory]::Exists($target)
     if ($prior) {
