@@ -7,15 +7,14 @@ Changes that affect product scope, trust boundaries, paid services, or the dual-
 
 | Concern | Decision |
 | --- | --- |
-| Windows | C#, .NET 10 LTS, WPF, MVVM, native Windows APIs; initial x64 package |
+| Windows | C#, .NET 10 LTS, WPF, MVVM, native Windows APIs; self-contained x64 output |
 | macOS | Swift + AppKit; native ImageIO/CoreGraphics/PDFKit where suitable; validate behavior rather than assuming parity |
 | Sharing | Versioned data contracts, design tokens, synthetic fixtures, and acceptance expectations |
 | Processing | Vetted libraries/tool adapters; no custom codec/parser/cryptographic implementation |
 | Persistence | Small versioned local JSON stores; no server/database/account requirement |
-| Windows updates | NetSparkleUpdater core with strict Ed25519 verification and WPF-integrated UI |
-| Windows packaging | Per-user self-contained installer; NSIS is the initial packaging choice, subject to integration verification |
-| Mac updates | Sparkle 2 with supported signature verification; independent platform feed |
-| Release | GitHub-hosted artifacts and platform/architecture/channel-specific feeds; explicit release approval |
+| Distribution | Public Git repository and local builds, one app per platform per checkout |
+| Updates | User-initiated fast-forward pull and rebuild. No local feed or automatic installation |
+| Compatibility | Retain isolated NSIS, NetSparkle and Sparkle tests independently of the source workflow |
 | Original code license | Standard MIT; independent Tabrilo copyright and third-party notices |
 
 Do not add React, Electron, Tauri, Avalonia, a webview editor, or a custom Rust/C++ bridge.
@@ -75,9 +74,9 @@ PDF manipulation/rendering, HEIC/WebP support, QR decoding, RAR, and metadata in
 Windows uses qpdf 12.4.3 for inspection and full rewrites, Windows.Data.Pdf for bounded page rendering,
 and MIT-licensed PDFsharp 6.2.4 for image PDFs. PDFsharp 6.5.0 required licensing at runtime.
 Magick.NET runs with a raster coder allowlist and denies external delegates.
-The bundled native codecs' LGPL redistribution requirements remain a release dependency.
+Keep the bundled native codec notices and matching source inventories for any future redistribution review.
 Do not assume any one PDF library preserves every document structure or provides every image-compression mode.
-Bundle required redistributable runtimes in release packages. Downloads, if genuinely unavoidable, need explicit reviewed setup and integrity checks.
+Verify downloaded inputs during the build and include required runtimes in the local app.
 Use absolute trusted executable paths, argument arrays, timeouts, output limits, and process-tree cancellation; no shell interpolation.
 Separate external parser workers where practical. Do not claim an in-process decoder or ordinary child process is a sandbox.
 
@@ -138,53 +137,37 @@ Do not claim all Windows 10 editions are vendor-supported merely because a build
 If Codex runs in WSL, invoke native Windows tools for WPF and record any inability to execute interactive tests.
 Avoid trimming/AOT for WPF or native wrappers unless explicitly validated. Use a self-contained x64 release payload.
 Keep the app functional without the developer SDK or ad hoc dependencies inherited from the developer's PATH.
-The Windows installer is per-user with no routine elevation, supports upgrades/uninstall, and keeps data outside installation.
-Each version registers its own SHA-256 receipt for its component selection, directory names and file digests.
-Setup checks staged content before publication and can repair missing entries from an identical package.
-Setup runs the staged self-check, registers the new version and keeps one receipt-verified predecessor.
-Pruning requires a registered uninstaller hash and an unchanged, unlinked tree with no extra entries. An interruption leaves evidence.
-Uninstall retains modified and unrelated files. Multiple receiptless legacy versions require manual reconciliation.
-The Office child suppresses Python bytecode writes into its installation. Owner preferences and exports live outside version folders.
+The development project defaults to core. Only the local Release payload path includes the private Office image and its notices.
+The Office child suppresses Python bytecode writes into its installation. Preferences and exports live outside the build folder.
 
-## Update trust and release pipeline
+## Local output ownership
 
-NetSparkle Strict verifies the detached appcast. Bouncy Castle verifies its standard Ed25519 installer signature over a read-only file mapping to bound private memory.
+The Windows helper runs verified tool restore and locked publish in child processes. Each exit status gates the next step.
+A new private stage under artifacts/local receives the full payload, local identity and executable self-check.
+A build lock serializes writers. Check the prior file and directory digest, refuse links and busy files, then rename with rollback.
+An unsuccessful rollback leaves the prior tree for inspection. No Setup, startup registration or profile migration runs.
+
+AppKit builds use the established core bundle ID and ad hoc signature. The renderer remains signed by its upstream publisher.
+The sandboxed background worker verifies its sealed LibreOffice.bundle before starting the private command.
+Stage under development.noindex, verify nested signatures, architecture, identifiers and content, then exchange directories
+on the same volume. Only an unchanged local app with its inventory marker is eligible for replacement.
+The internal core and office names preserve compatibility. Both supported builds include the offline renderer.
+
+## Dormant installer and updater safeguards
+
+The following mechanisms remain for isolated tests and legacy compatibility. Neither source build has an active feed.
+Windows Setup verifies receipts and retains one verified predecessor. Uninstall preserves modified and unrelated files.
+NetSparkle Strict verifies the detached appcast. Bouncy Castle verifies the Ed25519 installer signature over a read-only mapping.
 The signed enclosure binds Windows x64, channel, edition, minimum OS, version, length and SHA-256.
-Setup must also match the expected product, embedded edition and version under a read lock.
-The embedded capability contract bounds a download to 1 GiB, connection to 30 seconds, stalled reads to
-90 seconds and the transfer to two hours. Reserve four installer lengths plus 256 MiB for download and staging.
-Startup and daily checks share one opt-in. Manual and automatic checks require download/install consent and idle installation.
-Full Setup retains the Office identifier. Legacy Core requires a newer manual installer. Only isolated builds can use local fixture feeds.
-Production preparation checks an approved clean commit, stable identity, material gates, trust anchor and publisher signing.
+Keep bounded transfers, consent at idle, pinned origins, identity checks and kernel delete-on-close ownership.
+Recovery deletes by handle only after checking recorded file identity and SHA-256. Ambiguous files remain.
+Mac tests use isolated identities, signed loopback feeds and ephemeral trust. Keep the pinned Sparkle redirect restriction,
+signature enforcement, profile preservation and external-to-bundled migration fixtures.
+Local signing on Mac uses no paid Apple identity and provides no notarization. Never disable quarantine or platform security.
 
-Mac promotion validates the canonical receipt, nested signatures and prior executable, then exchanges ~/Applications/Tabrilo.app on the same volume.
-Local rehearsals use a unique bundle identity, a signed loopback feed and ephemeral trust. Regular review builds have no feed.
-The sandboxed background worker verifies its sealed LibreOffice.bundle before launching the upstream CLI through its own background-only entry point.
-The configured stable updater accepts the project Pages appcast and versioned arm64 ZIPs in KarabulutUmut/tabrilo Releases.
-After consent, the pinned Sparkle download service allows one HTTPS redirect from the release URL to that repository’s asset storage.
-A daily Sparkle check and a startup check share the opt-in preference. Replacement waits for active jobs.
-
-Windows PR CI builds and inspects a full unsigned installer. Stable delivery pins the Pages feed, versioned GitHub asset and one repository storage hop.
-Public preparation requires a protected draft workflow on an approved commit, one signed asset per platform, and a download-back verification of each asset and installed update.
-The Windows helper signs and timestamps locally. Production automation, feeds and keys await separate approval.
-Windows pins the cache directory and gives each transfer a kernel delete-on-close handle through verification and consent.
-For Setup launch it records the file ID, size and digest in HKCU, then exchanges the delete handle for a read lock.
-Recovery exclusively opens the recorded regular file, verifies its identity and hash and deletes by handle. Ambiguous files remain.
-Unsigned package previews carry no production authority. Seal final signed native outputs with their signed verification records
-and bound upgrade/export receipts. Protected draft validation independently checks the feeds, package signatures and approved manifest digest.
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
-Never run untrusted contributor code in a privileged pull_request_target/signing job. Do not attach secrets to ordinary CI artifacts.
-Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their
-pinned origins, digests and license terms in the dependency inventory.
-
-## Apple and publisher signing
-
-No paid Apple membership initially. Build/sign ad hoc as required without representing the app as notarized or Developer ID-signed.
-Use Sparkle's documented setup for the selected signing/build configuration, including framework loading and helper requirements.
-Do not weaken OS security globally or remove quarantine programmatically as an installation strategy.
-Document truthful first-launch limitations after testing on a Mac; managed devices may not permit an exception.
-Apple/Windows publisher signing and cryptographic updater authenticity are separate concerns.
-For public distribution, approve a publisher route and source/material delivery, configure production feed trust, test installed updates, then authorize publication.
+Never run untrusted contributor code in a privileged pull_request_target/signing job. Keep secrets out of CI artifacts.
+Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their pinned origins, digests and license terms.
 
 ## Windows invocation and jobs
 
@@ -216,14 +199,15 @@ The background worker checks cancellation between bounded tiles and releases its
 
 Windows renders static DOCX/PPTX through a local LibreOffice profile with disabled macros and
 active content. The bounded worker rejects linked external resources, validates qpdf output and
-opens it with Windows.Data.Pdf. Setup includes the verified MSI image and upstream notices. The app verifies the private launcher and worker.
+opens it with Windows.Data.Pdf. The source build includes the verified MSI image and upstream notices. The app verifies the private launcher and worker.
 Editable PDF-to-DOCX/PPTX needs a reconstruction engine and layout acceptance.
 
 ## Validation and operations
 
 Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
-Mac CI extracts the full package, exercises offline Office conversion and checks missing and invalid renderers. Legacy packages serve as migration fixtures. Windows checks and installed rehearsals retain their own runners.
+Native CI builds clean clones and exercises the resulting apps. Keep Mac archive integrity tests and Windows renderer corruption tests.
+Use independent disposable runners for desktop checks. Never upload runnable packages.
 Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
 
 ## Primary implementation references

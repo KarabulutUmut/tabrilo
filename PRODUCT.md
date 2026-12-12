@@ -7,15 +7,15 @@ Identity: Tabrilo. Tagline: **Your files. Ready to share.**
 
 An independent, local desktop toolkit for images, PDFs, and safe archive extraction.
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
-Owner-accepted Windows 0.2.0 is the functional baseline. The Mac milestone includes Finder and installed package acceptance.
+Owner-accepted Windows 0.2.0 is the functional baseline. Preserve the accepted Mac Finder behavior.
 The owner accepted both native appearances, including the corrected installed Windows 0.2.8. Preserve them.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
 Each platform presents one Tabrilo app with offline Word and PowerPoint conversion available on first use.
-All declared file operations must work offline after normal installation; no accounts or developer runtimes for end users.
-Only opted-in update checks/downloads and explicitly confirmed external links may use the network.
-File jobs and the wheel remain usable during a Windows update check or transfer. Each has its own cancellation.
-Ask for install consent on idle, visible Home after work completes. Preserve unsaved edits and check again before Setup.
-A successful healthy Windows upgrade keeps one verified predecessor. Leave unverifiable or changed versions for inspection.
+The public GitHub repository is the distribution channel. Clone with Git and build locally on Windows x64 or Apple Silicon.
+Setup needs network access for pinned dependencies. File processing works offline after the build.
+Updating is an explicit fast-forward pull followed by the same build command after quitting the app.
+No background pulls, automatic execution of downloaded updates, hosted feeds, account or paid signing identity.
+A rebuild replaces only this checkout's verified output. Never launch, install, migrate profiles or grant permissions during a build.
 
 ## Exclusions
 
@@ -151,17 +151,17 @@ Offer an intentional destination override and ask for a fallback when the origin
 Use cancellable bounded jobs, real progress where measurable, and indeterminate progress otherwise.
 Show failures and partial batch outcomes accurately; never claim batch-wide success when items failed.
 Let users preview, save, copy processed images, reveal outputs, and retry appropriate failures.
-Updates must wait until active work completes or the user explicitly cancels it.
+Finish or cancel jobs and quit before switching copies. Builds may share settings, history and wheel ownership.
 No operation needs an account, cloud API, separately installed SDK, or paid feature unlock.
 
-## Release acceptance
+## Source build acceptance
 
 All advertised operations must produce real independently readable files; no placeholder success states.
 Input hashes, export validity, redaction properties, archive containment, QR behavior, and PDF preservation require evidence.
 The wheel must work with real Explorer/Finder drags on the claimed platform, not solely inside the app window.
-Installer/uninstaller behavior, offline processing, missing-dependency handling, and signed updates require end-to-end tests.
-Automatic updates must preserve edition, settings, history and exports. Mac updates carry the renderer under the existing application and worker identities.
-Windows accepts a newer full installer over legacy Core or Office. Signed automatic upgrades retain the installed compatibility identity.
-Opt-in startup and daily checks wait for idle. Rejected and interrupted updates retain the prior installation.
-Publish only the OS/architecture/format combinations actually validated. Mac source or CI compilation alone is not Mac desktop validation.
-Do not reduce scope silently. Any incomplete requirement remains an explicit blocker in STATUS.md and the final report.
+Test clean native builds, launch paths, repeat and failed builds, bounded output and fast-forward updates.
+Require a real image conversion and multi-page DOCX and PPTX exports with the checkout's bundled renderer.
+Reject a busy or unfamiliar destination. Preserve the previous working app on failure.
+Retain existing isolated installer and signed-update safeguards for compatibility testing.
+Distinguish native processing evidence from desktop acceptance. Mac compilation alone cannot establish Finder usability.
+Do not reduce scope silently. Record incomplete requirements in STATUS.md and the final report.

@@ -13,7 +13,7 @@ if ($Help) { Get-Help $PSCommandPath; exit 0 }
 
 function Expand-VerifiedAsset([string] $Origin, [string] $Digest, [string] $Archive, [string] $Destination) {
     if (!(Test-Path -LiteralPath $Archive)) {
-        $temporary = $Archive + '.download'
+        $temporary = "$Archive-$([guid]::NewGuid().ToString('N')).download"
         try {
             Invoke-WebRequest $Origin -OutFile $temporary
             if ((Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash -ne $Digest) {

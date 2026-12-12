@@ -21,6 +21,21 @@ jobs:
         run: |
           /usr/bin/python3 -I tests/maintenance/test_audit.py
           /usr/bin/python3 -I tests/maintenance/test_release.py
+  source:
+    name: Apple Silicon source build and exports
+    if: github.event_name != 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build, repeat, reject failed replacement, launch, update and convert
+        shell: pwsh
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./scripts/test-source.ps1
   compile:
     if: github.event_name != 'schedule'
     runs-on: macos-15
