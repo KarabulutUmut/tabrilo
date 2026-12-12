@@ -132,8 +132,8 @@ Use determinate progress only when measurable; otherwise a labeled busy state wi
 Export succeeds only after the output exists and validates; show its real location with Open/Reveal actions.
 Keep job outcomes available from Jobs and show compact feedback near the user’s work. Preserve errors and partial results until dismissal.
 Provide concise actionable errors and optional sanitized technical detail, not raw stack traces in primary UI.
-Updates show availability, version, and consent; do not restart mid-operation or hide a failed signature as a network success.
-An unconfigured update channel is labeled as such. A missing feed is not equivalent to an up-to-date application.
+Local builds have no configured update channel. Preserve the inactive state and the existing About and version treatment.
+Keep consent, busy handling and signature failure feedback for isolated updater tests. Source updates happen outside the app.
 Make tray behavior visible. Launch at login is opt-in. Distinguish closing Home from Quit.
 
 ## Accessibility and visual verification
