@@ -46,6 +46,9 @@ function Assert-Idle([string] $Path) {
     if ([IO.Directory]::Exists($Path)) {
         Assert-PlainDirectory $Path
         $exe = Join-Path $Path 'Tabrilo.exe'
+        if ([IO.FileInfo]::new($exe).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Expected a regular executable at $exe."
+        }
         try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Dispose() }
         catch { throw "Missing or busy app at $exe. Quit Tabrilo and close files in the build folder." }
     }
@@ -80,6 +83,7 @@ $published = $false
 $lock = $null
 try {
     if (!$IsWindows -or [Environment]::OSVersion.Version.Build -lt 19041 -or
+        [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64' -or
         [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
         throw 'Use x64 PowerShell 7 on Windows 10 build 19041 or newer.'
     }
@@ -93,10 +97,13 @@ try {
     Assert-Idle $target
     $prior = [IO.Directory]::Exists($target)
     if ($prior) {
-        Assert-LocalPayload $target
         $receipt = "$target/.tabrilo-source.sha256"
-        if (!(Test-Path -LiteralPath $receipt -PathType Leaf)) { throw "Unrecognized output: $target" }
+        $marker = [IO.FileInfo]::new($receipt)
+        if (!$marker.Exists -or $marker.Length -ne 64 -or ($marker.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unrecognized output: $target"
+        }
         $expected = [IO.File]::ReadAllText($receipt)
+        Assert-LocalPayload $target
     } elseif (Test-Path -LiteralPath $target) { throw "Unrecognized output: $target" }
 
     $null = New-Item -ItemType Directory -Path $stage
@@ -121,15 +128,18 @@ try {
         if ($prior) { [IO.Directory]::Move($previous, $target) }
         throw
     }
-    Write-Output "Application: $(Join-Path $target 'Tabrilo.exe')"
     $published = $true
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
-    [Console]::Error.WriteLine("Quit Tabrilo, inspect $parent and move any unfamiliar output aside before retrying. A retained previous folder contains the prior build.")
+    if ($created -and [IO.Directory]::Exists("$stage/previous")) {
+        [Console]::Error.WriteLine("Rollback failed. Preserve $stage/previous and restore it to $target once that path is clear.")
+    }
+    [Console]::Error.WriteLine("Quit Tabrilo, inspect $parent and move any unfamiliar output aside before retrying.")
     exit 1
 } finally {
     try {
         if ($created -and ($published -or ![IO.Directory]::Exists("$stage/previous"))) { Remove-BuildStage $stage }
     } finally { if ($lock) { $lock.Dispose() } }
 }
+Write-Output "Application: $(Join-Path $target 'Tabrilo.exe')"
 exit 0
