@@ -1,6 +1,6 @@
 # Tabrilo UI system
 
-The owner accepted the installed Windows 0.2.8 readability build and native Mac glass appearance.
+The historical Windows 0.2.8 readability build and native Mac glass remain the approved visual references for source builds.
 Preserve caption surfaces, highlights, type, blur, wheel geometry, speed and gestures. STATUS.md separates appearance from functional checks.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
