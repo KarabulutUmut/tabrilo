@@ -183,13 +183,7 @@ def finish_compile():
                 if os.path.lexists(product):
                     require(directory(product).stat().st_ino == data.get("product")
                             or ("product" not in data and not any(product.iterdir())), f"Unknown product: {product}")
-                files = {}
-                build.inventory(scratch, files)
-                for name in files:
-                    if name.lower().endswith(".app"):
-                        require(name == APP.name or name.startswith(APP.name + "/Contents/")
-                                and Path(name).name in ("OfficeWorker.app", "Updater.app", "LibreOffice.app"),
-                                f"Unexpected application: {scratch / name}")
+                work.check_scratch(scratch)
                 shutil.rmtree(scratch)
             stage.rmdir()
         finally:

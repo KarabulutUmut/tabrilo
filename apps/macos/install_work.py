@@ -3,6 +3,8 @@ import fcntl
 import hashlib
 import json
 import os
+from pathlib import Path
+import re
 import secrets
 import shutil
 import stat
@@ -109,6 +111,39 @@ def compiler_lock(stage):
         os.close(fd)
         raise ValueError(f"Compilation still active in {stage}. Wait for it to finish and retry.")
     return fd
+
+
+def check_scratch(root):
+    """Only compiler intermediates, never an exchanged or completed app."""
+    device = owned(root).stat().st_dev
+    sparkle = r"Sparkle\.framework/(Versions/B/)?Updater\.app"
+    worker = r"Tabrilo\.app/Contents/Helpers/OfficeWorker\.app"
+    office = worker + r"/Contents/Helpers/LibreOffice\.(app|bundle)"
+    python = office + r"/Contents/Frameworks/LibreOfficePython\.framework/Versions/[0-9.]+/Resources/Python\.app"
+    expected = (r"Tabrilo\.app", worker, office, python, r"Tabrilo\.app/Contents/Frameworks/" + sparkle,
+                r"build\.[a-zA-Z0-9]+/sparkle/" + sparkle)
+
+    def visit(folder):
+        for item in folder.iterdir():
+            info = item.lstat()
+            name = str(item.relative_to(root))
+            require(info.st_uid == os.getuid() and info.st_dev == device, f"Unsafe compiler item: {item}")
+            # Xcode creates this empty SwiftPM directory with mode 0777.
+            if info.st_mode & 0o022:
+                require(stat.S_ISDIR(info.st_mode) and not any(item.iterdir()) and re.fullmatch(
+                    r"build\.[a-zA-Z0-9]+/Sparkle-[a-f0-9]{40}/Sparkle\.xcodeproj/project\.xcworkspace/"
+                    r"xcshareddata/swiftpm/configuration", name), f"Writable compiler item: {item}")
+            if item.suffix.lower() == ".app":
+                require(any(re.fullmatch(pattern, name) for pattern in expected), f"Unexpected application: {item}")
+            if stat.S_ISDIR(info.st_mode):
+                visit(item)
+            elif stat.S_ISLNK(info.st_mode):
+                require(not Path(os.readlink(item)).is_absolute() and item.resolve().is_relative_to(root),
+                        f"Redirected compiler item: {item}")
+            else:
+                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, f"Unexpected compiler file: {item}")
+
+    visit(root)
 
 
 def prepare_inventory(root, record, entries, state):

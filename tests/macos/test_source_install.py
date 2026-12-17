@@ -224,6 +224,23 @@ class SourceInstall(unittest.TestCase):
         self.assertTrue(other.is_dir())
         self.assertEqual(install.identify(install.APP), self.old)
 
+    def test_xcode_compiler_directory_must_be_empty(self):
+        self.terminate("compile")
+        data = install.work.pending(install.STATE, "compile")
+        stage = install.work.path_for(install.STATE, "compile", data)
+        project = stage / "build/build.12345678" / ("Sparkle-" + OLD)
+        folder = project / "Sparkle.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration"
+        folder.mkdir(parents=True)
+        folder.chmod(0o777)
+        note = folder / "keep"
+        note.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Writable compiler item"):
+            install.main()
+        self.assertEqual(note.read_text(), "changed")
+        note.unlink()
+        install.main()
+        self.intact(NEW)
+
     def test_unknown_lookalike_is_preserved(self):
         other = install.STATE / ("compile-" + "0" * 32)
         other.mkdir(mode=0o700)
