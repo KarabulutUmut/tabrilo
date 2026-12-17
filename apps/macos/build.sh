@@ -7,6 +7,10 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 # "core" is the installed compatibility identity.
 edition=core
+if [ "$#" = 1 ] && [ "$1" = --install ]; then
+    xcodebuild -version
+    exec /usr/bin/python3 -B apps/macos/source_install.py
+fi
 [ "${1:-core}" = core ] || { echo "Build the canonical Tabrilo app with no edition argument." >&2; exit 2; }
 if [ "$#" -lt 2 ]; then
     xcodebuild -version
