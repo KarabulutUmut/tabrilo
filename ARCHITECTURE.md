@@ -12,7 +12,7 @@ Changes that affect product scope, trust boundaries, paid services, or the dual-
 | Sharing | Versioned data contracts, design tokens, synthetic fixtures, and acceptance expectations |
 | Processing | Vetted libraries/tool adapters; no custom codec/parser/cryptographic implementation |
 | Persistence | Small versioned local JSON stores; no server/database/account requirement |
-| Distribution | Public Git repository and local builds, one app per platform per checkout |
+| Distribution | Public Git repository, one Windows output per checkout and one Mac install per user |
 | Updates | User-initiated fast-forward pull and rebuild. No local feed or automatic installation |
 | Compatibility | Retain isolated NSIS, NetSparkle and Sparkle tests independently of the source workflow |
 | Original code license | Standard MIT; independent Tabrilo copyright and third-party notices |
@@ -149,8 +149,13 @@ An unsuccessful rollback leaves the prior tree for inspection. No Setup, startup
 
 AppKit builds use the established core bundle ID and ad hoc signature. The renderer remains signed by its upstream publisher.
 The sandboxed background worker verifies its sealed LibreOffice.bundle before starting the private command.
-Stage under development.noindex, verify nested signatures, architecture, identifiers and content, then exchange directories
-on the same volume. Only an unchanged local app with its inventory marker is eligible for replacement.
+Development builds stay under development.noindex. A checkout lock protects that output and its inventory marker.
+Explicit installation also holds the ordinary app launch lock shared by all clones. Stage privately in the user's
+Applications directory. Check the bundle identity, architecture, nested signatures, renderer and complete file inventory.
+Adoption requires a private receipt matching the revision, build, inventory and executable digest. Keep legacy receipts intact.
+The new receipt records directory identities and the committed and alternate bundles before an atomic same-volume exchange.
+Revalidate both sides before committing. On failure or interruption restore the committed side, retaining ambiguous paths.
+Only the verified displaced bundle and a proven development output in the invoking clone are eligible for cleanup.
 The internal core and office names preserve compatibility. Both supported builds include the offline renderer.
 
 ## Dormant installer and updater safeguards
@@ -208,7 +213,7 @@ Keep unit/integration, adversarial, native-UI, and installed-update evidence dis
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
 Native CI builds clean clones and exercises the resulting apps. Keep Mac archive integrity tests and Windows renderer corruption tests.
 Use independent disposable runners for desktop checks. Never upload runnable packages.
-Build artifacts, screenshots, and logs are ignored locally or bounded CI artifacts; STATUS.md links the current evidence.
+Keep build artifacts, evidence captures and logs ignored or bounded in CI. README illustrations are tracked in docs/images.
 
 ## Primary implementation references
 

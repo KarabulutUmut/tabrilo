@@ -4,7 +4,8 @@
 
 Preserve accepted Windows functionality and the owner-approved appearance on both platforms.
 Keep the corrected installed Windows 0.2.8 and native Mac glass as the design references, including wheel geometry and acquired drag ownership.
-Support one source-built app per checkout on Windows x64 and Apple Silicon, including offline Word and PowerPoint rendering.
+Support one Windows x64 output per checkout and one Apple Silicon install per user, both with offline Word and PowerPoint.
+Keep Mac development builds checkout-only. Retire only verified superseded outputs after successful installation.
 Keep distribution source-only and updates manual. Preserve daily installs, profiles, recovery copies and build archives.
 Test the README commands in clean native clones before claiming success. Never upload runnable bundles to CI artifacts.
 Verify changes affecting WPF material or Explorer interaction on a native desktop. No further redesign is requested.
