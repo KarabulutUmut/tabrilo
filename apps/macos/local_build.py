@@ -25,14 +25,16 @@ def idle():
             "Finish any active jobs and quit Tabrilo from the menu bar.")
 
 
-def inventory(app):
+def inventory(app, details=None):
     # Signatures alone don't identify our output or cover every possible extra entry.
     result = hashlib.sha256()
+    volume = owned(app).stat().st_dev
 
     def visit(folder):
         for path in sorted(folder.iterdir()):
             info = path.lstat()
-            require(info.st_uid == os.getuid() and not info.st_mode & 0o022, f"Unsafe ownership at {path}")
+            require(info.st_dev == volume and info.st_uid == os.getuid() and not info.st_mode & 0o022,
+                    f"Unsafe volume or ownership at {path}")
             if stat.S_ISLNK(info.st_mode):
                 value = os.readlink(path)
                 require(not os.path.isabs(value) and path.resolve().is_relative_to(app), "Link outside Tabrilo.app")
@@ -44,8 +46,12 @@ def inventory(app):
                 value = digest(path)
             entry = [str(path.relative_to(app)), info.st_mode, value]
             result.update(json.dumps(entry).encode("ascii"))
+            if details is not None:
+                details[entry[0]] = [info.st_ino, info.st_mode, value]
 
-    visit(owned(app))
+    visit(app)
+    if details is not None:
+        details["."] = [app.stat().st_ino, app.stat().st_mode, None]
     return result.hexdigest()
 
 
@@ -96,8 +102,20 @@ def source_revision():
 
 
 def compile_app(stage):
-    subprocess.run(["sh", "apps/macos/build.sh", "core", stage], check=True,
-                   env=dict(os.environ, TABRILO_PACKAGE_CHANNEL="review", TABRILO_COORDINATED="0"))
+    command = ["sh", "apps/macos/build.sh", "core", stage]
+    locks = ()
+    if stage.is_dir():
+        # A surviving compiler must keep recovery out of its workspace even
+        # after the parent installer is killed.
+        from install_work import compiler_lock
+        locks = (compiler_lock(stage),)
+        command.append("--staged")
+    try:
+        subprocess.run(command, check=True, pass_fds=locks,
+                       env=dict(os.environ, TABRILO_PACKAGE_CHANNEL="review", TABRILO_COORDINATED="0"))
+    finally:
+        for fd in locks:
+            os.close(fd)
 
 
 def publish(stage, target, exclusive):

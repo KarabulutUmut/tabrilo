@@ -19,9 +19,12 @@ fi
 dest=${2:?Choose a fresh staging directory}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd -P)
-work=$(mktemp -d "$dest/build.XXXXXXXX")
+scratch=$dest
+if [ "${3:-}" = --staged ]; then scratch="$dest/build"; fi
+work=$(mktemp -d "$scratch/build.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 bundle="$work/Tabrilo.app"
+if [ "${3:-}" = --staged ]; then bundle="$scratch/Tabrilo.app"; fi
 contents="$bundle/Contents"
 worker="$contents/Helpers/OfficeWorker.app"
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/licenses" "$worker/Contents/MacOS"
