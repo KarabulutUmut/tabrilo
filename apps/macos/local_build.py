@@ -18,9 +18,11 @@ MARKER = ".tabrilo-source.sha256"
 
 
 def idle():
-    pattern = r"(^|/)Tabrilo(OfficeCommand|OfficeWorker|ArchiveReader|WebP)?( |$)"
-    running = subprocess.run(["/usr/bin/pgrep", "-f", "-u", str(os.getuid()), pattern], capture_output=True)
-    require(running.returncode == 1, "Finish any active jobs and quit Tabrilo from the menu bar.")
+    # Match executable names only. A compiler's output argument can also end in /Tabrilo.
+    busy = {"Tabrilo", "TabriloOfficeCommand", "TabriloOfficeWorker", "TabriloArchiveReader", "TabriloWebP"}
+    processes = subprocess.check_output(["/bin/ps", "-ww", "-U", str(os.getuid()), "-o", "comm="])
+    require(not any(os.path.basename(os.fsdecode(p)) in busy for p in processes.splitlines()),
+            "Finish any active jobs and quit Tabrilo from the menu bar.")
 
 
 def inventory(app):
@@ -57,7 +59,8 @@ def validate(folder, revision=None):
     return inventory(app)
 
 
-def previous(folder=TARGET):
+def previous():
+    folder = TARGET
     if not os.path.lexists(folder):
         return None
     owned(folder)

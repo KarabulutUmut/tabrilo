@@ -29,13 +29,15 @@ if ($IsWindows) {
     $cache = "$PWD/.tools/qpdf-12.4.3.zip"
     dotnet --version
 } else {
-    $parent = "$PWD/artifacts/development.noindex"
-    $target = "$parent/core"
-    $binary = "$target/Tabrilo.app/Contents/MacOS/Tabrilo"
+    $parent = "$HOME/Applications"
+    $target = "$parent/Tabrilo.app"
+    $state = "$parent/.tabrilo-install.noindex"
+    $binary = "$target/Contents/MacOS/Tabrilo"
     $cache = "$PWD/.tools/macos/sparkle-2.10.1.tar.xz"
     sw_vers
     uname -m
 }
+$marker = if ($IsWindows) { "$target/.tabrilo-source.sha256" } else { "$state/receipt.json" }
 $PSVersionTable.PSVersion
 git --version
 function Measure-Tree([string] $Folder) {
@@ -45,11 +47,23 @@ function Measure-Tree([string] $Folder) {
     }
     return $total
 }
+function Assert-OneOutput {
+    if ($IsWindows) {
+        if (@(Get-ChildItem -LiteralPath $parent -Force).Count -ne 1) { throw 'Unexpected Windows outputs.' }
+    } elseif (@(Get-ChildItem -LiteralPath $state -Force).Count -ne 1 -or
+              !(Test-Path -LiteralPath $marker -PathType Leaf) -or
+              @(Get-ChildItem -LiteralPath artifacts/development.noindex -Force).Count -or
+              (Get-Content -Raw -LiteralPath $marker | ConvertFrom-Json).spare) {
+        throw 'Unexpected Mac build, journal or staging output.'
+    }
+}
 function Test-LocalBuild([string] $Phase) {
     if ((git status --porcelain)) { throw 'Expected a clean checkout.' }
-    $revision = git rev-parse HEAD
+    $revision = if ($Phase -eq 'fast-forward') { $integration } else { git rev-parse HEAD }
     if ($IsWindows) {
-        .\scripts\build-local.ps1
+        if ($Phase -eq 'fast-forward') {
+            git pull --ff-only && .\scripts\build-local.ps1
+        } else { .\scripts\build-local.ps1 }
         if ($LASTEXITCODE) { throw "Windows build failed at $Phase." }
         $id = Get-Content -Raw -LiteralPath "$target/package-identity.json" | ConvertFrom-Json
         if ($id.sourceCommit -ne $revision -or $id.channel -ne 'local' -or $id.flavor -ne 'office') {
@@ -58,13 +72,15 @@ function Test-LocalBuild([string] $Phase) {
         $check = Start-Process $binary -ArgumentList '--self-check' -WindowStyle Hidden -Wait -PassThru
         if ($check.ExitCode) { throw 'Published self-check failed.' }
     } else {
-        sh apps/macos/build.sh
-        $source = plutil -extract TabriloSourceRevision raw -o - "$target/Tabrilo.app/Contents/Info.plist"
+        if ($Phase -eq 'fast-forward') {
+            git pull --ff-only && sh apps/macos/build.sh --install
+        } else { sh apps/macos/build.sh --install }
+        $source = plutil -extract TabriloSourceRevision raw -o - "$target/Contents/Info.plist"
         if ($source -ne $revision) { throw 'Unexpected Mac build identity.' }
-        codesign --verify --strict --deep "$target/Tabrilo.app"
+        codesign --verify --strict --deep $target
     }
-    if (!(Test-Path -LiteralPath $binary -PathType Leaf) -or
-        @(Get-ChildItem -LiteralPath $parent -Force).Count -ne 1 -or (Test-Path artifacts/package)) {
+    Assert-OneOutput
+    if ((git rev-parse HEAD) -ne $revision -or !(Test-Path -LiteralPath $binary -PathType Leaf) -or (Test-Path artifacts/package)) {
         throw 'Missing app or retained staging/package output.'
     }
     $size = Measure-Tree $target
@@ -76,18 +92,24 @@ function Test-LocalBuild([string] $Phase) {
 function Assert-BuildRefused([string] $Reason) {
     $PSNativeCommandUseErrorActionPreference = $false
     if ($IsWindows) { pwsh -NoProfile -File scripts/build-local.ps1 }
-    else { sh apps/macos/build.sh }
+    else { sh apps/macos/build.sh --install }
     if (!$LASTEXITCODE) { throw "Accepted $Reason." }
     if ((Get-FileHash -LiteralPath $binary).Hash -ne $before -or
-        (Get-FileHash -LiteralPath "$target/.tabrilo-source.sha256").Hash -ne $receipt -or
-        @(Get-ChildItem -LiteralPath $parent -Force).Count -ne 1) { throw "Lost working copy after $Reason." }
+        (Get-FileHash -LiteralPath $marker).Hash -ne $receipt) { throw "Lost working copy after $Reason." }
+    Assert-OneOutput
     Write-Host "PASS refused $Reason and retained the app."
 }
 
 Test-LocalBuild initial
+if ($IsMacOS) {
+    $receipt = (Get-FileHash -LiteralPath $marker).Hash
+    sh apps/macos/build.sh
+    codesign --verify --strict --deep artifacts/development.noindex/core/Tabrilo.app
+    if ((Get-FileHash -LiteralPath $marker).Hash -ne $receipt) { throw 'Developer build touched install state.' }
+}
 Test-LocalBuild repeat
 $before = (Get-FileHash -LiteralPath $binary).Hash
-$receipt = (Get-FileHash -LiteralPath "$target/.tabrilo-source.sha256").Hash
+$receipt = (Get-FileHash -LiteralPath $marker).Hash
 [IO.File]::Move($cache, "$cache.valid")
 try {
     [IO.File]::WriteAllText($cache, 'invalid synthetic dependency')
@@ -104,8 +126,6 @@ if ($IsWindows) {
     sh tests/macos/test-source-launch.sh
 }
 if ($first -ne $integration) {
-    git pull --ff-only
-    if ((git rev-parse HEAD) -ne $integration) { throw 'Wrong fast-forward target.' }
     Test-LocalBuild fast-forward
 } else { Write-Host 'No distinct same-tree PR integration commit to fast-forward to.' }
 

@@ -45,11 +45,15 @@ def read(path):
 def write(current, spare=None):
     # The receipt is also the journal. Only 'current' is committed. A crash at
     # either rename leaves enough information to identify both directories.
-    with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as f:
-        json.dump(dict(current=current, spare=spare), f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(f.name, RECEIPT)
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory(STATE, private=True), delete=False) as f:
+        try:
+            json.dump(dict(current=current, spare=spare), f)
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(f.name, RECEIPT)
+        except OSError:
+            Path(f.name).unlink(missing_ok=True)
+            raise
 
 
 def identify(app, revision=None):
@@ -75,6 +79,15 @@ def verify(app, record):
     require(same(app, record) and (record is None or identify(app) == record), MIGRATION)
 
 
+def valid_record(record):
+    return (record is None or
+            isinstance(record, dict) and set(record) == {"inode", "source", "build", "inventory", "executable"}
+            and type(record["inode"]) is int and record["inode"] > 0
+            and isinstance(record["build"], str) and record["build"].isdigit()
+            and all(isinstance(record[k], str) and re.fullmatch(r"[a-f0-9]+", record[k])
+                    and len(record[k]) == length for k, length in (("source", 40), ("inventory", 64), ("executable", 64))))
+
+
 def existing():
     legacy = read(LEGACY)
     require(not os.path.lexists(APPS / ".tabrilo-daily.noindex")
@@ -84,6 +97,7 @@ def existing():
     if journal is not None:
         require(set(journal) == {"current", "spare"}, "Invalid install journal")
         current, spare = journal["current"], journal["spare"]
+        require(valid_record(current) and valid_record(spare), "Damaged install journal. Preserve both copies.")
         if spare is not None:
             recover(current, spare)
         else:
@@ -124,6 +138,8 @@ def recover(current, spare):
 
 def install():
     prior = existing()
+    require(all(p == RECEIPT for p in STATE.iterdir()), f"Unrecognized staging files. Inspect {STATE} before retrying.")
+    locations = APPS.stat(), STATE.stat()
     dev = build.previous()
     revision = build.source_revision()
     require(not revision.endswith("-dirty"), "Install from a clean Git checkout. Check git status.")
@@ -136,6 +152,8 @@ def install():
         candidate = identify(stage / APP.name, revision)
         require(build.source_revision() == revision, "Source changed while building")
         verify(APP, prior)
+        require(os.path.samestat(directory(APPS).stat(), locations[0])
+                and os.path.samestat(directory(STATE, private=True).stat(), locations[1]), "Staging path changed")
         require((read(RECEIPT), read(LEGACY)) == initial and not os.path.lexists(SLOT),
                 "Install state changed during build")
         build.idle()
@@ -143,7 +161,8 @@ def install():
         build.publish(stage / APP.name, SLOT, exclusive=True)
 
     try:
-        require(same(APP, prior) and same(SLOT, candidate), "Installation changed before publication")
+        require(same(APP, prior) and same(SLOT, candidate)
+                and read(RECEIPT) == dict(current=prior, spare=candidate), "Installation changed before publication")
         build.idle()
         build.publish(SLOT, APP, exclusive=prior is None)
         verify(APP, candidate)
