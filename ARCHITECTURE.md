@@ -153,9 +153,14 @@ Development builds stay under development.noindex. A checkout lock protects that
 Explicit installation also holds the ordinary app launch lock shared by all clones. Stage privately in the user's
 Applications directory. Check the bundle identity, architecture, nested signatures, renderer and complete file inventory.
 Adoption requires a private receipt matching the revision, build, inventory and executable digest. Keep legacy receipts intact.
-The new receipt records directory identities and the committed and alternate bundles before an atomic same-volume exchange.
+The receipt records directory identities and the committed and alternate bundles before an atomic same-volume exchange.
 Revalidate both sides before committing. On failure or interruption restore the committed side, retaining ambiguous paths.
 Only the verified displaced bundle and a proven development output in the invoking clone are eligible for cleanup.
+Private directory extended attributes reserve a random name and bind each temporary item to its parent and inode.
+The compiler inherits a workspace lock. A retry checks the lock and staged identities before removing compiler output.
+An interrupted receipt write can be discarded only when its bytes match the prepared payload or a prefix of it.
+Before deleting verified output, seal a bounded inventory by digest. A retry checks every remaining entry against
+its original path, inode, mode and bytes or link target. Retire that inventory only after the tree is gone.
 The internal core and office names preserve compatibility. Both supported builds include the offline renderer.
 
 ## Dormant installer and updater safeguards

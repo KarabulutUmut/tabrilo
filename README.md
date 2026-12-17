@@ -117,8 +117,10 @@ The clone caches downloads in `.tools` and, on Windows, `.nuget`.
 - For a failed pull, check `git status` and preserve local changes. Check the prerequisites after updating.
 - For a busy app, quit fully and close files in its folder. For a failed checksum, set aside the named cache file
   and retry the build to download it again. Keep verification enabled.
-- Keep the existing app and any recovery files. On Mac, retry the same install command after an interruption.
-  It can restore the previous verified app or finish cleanup. Preserve `~/Applications/.tabrilo-install.noindex` if recovery stops.
+- On Mac, let any active compilation finish, then rerun the same install command. It checks interrupted work,
+  restores the committed app if needed and resumes verified cleanup before rebuilding.
+  If it reports an unfamiliar or changed item, keep the app and `~/Applications/.tabrilo-install.noindex` intact.
+  Back up both, including extended attributes. Inspect the named item before setting it aside or restoring it from backup.
 - For an unrecognized app, restore its original receipt or move the entire app somewhere safe before installing afresh.
   For unfamiliar checkout output, inspect and set aside the whole `artifacts/local/windows-x64` or
   `artifacts/development.noindex/core` folder. Never discard changes to make a build pass.

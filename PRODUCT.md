@@ -8,7 +8,7 @@ Identity: Tabrilo. Tagline: **Your files. Ready to share.**
 An independent, local desktop toolkit for images, PDFs, and safe archive extraction.
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
 Owner-accepted Windows 0.2.0 is the functional baseline. Preserve the accepted Mac Finder behavior.
-The owner accepted both native appearances, including the corrected installed Windows 0.2.8. Preserve them.
+Preserve both approved native appearances, including the readability corrections from the historical Windows 0.2.8 build.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
 Each platform presents one Tabrilo app with offline Word and PowerPoint conversion available on first use.
 The public GitHub repository is the distribution channel. Clone with Git and build locally on Windows x64 or Apple Silicon.
@@ -164,6 +164,7 @@ The wheel must work with real Explorer/Finder drags on the claimed platform, not
 Test clean native builds, launch paths, repeat and failed builds, bounded output and fast-forward updates.
 Require a real image conversion and multi-page DOCX and PPTX exports with the resulting app's bundled renderer.
 Test Mac adoption, running and concurrent refusals, recovery across the exchange and cleanup of verified outputs.
+Repeated interruptions must not accumulate work. Resume only proven operations and identify ambiguous material for inspection.
 Reject a busy or unfamiliar destination. Preserve the previous working app on failure.
 Retain existing isolated installer and signed-update safeguards for compatibility testing.
 Distinguish native processing evidence from desktop acceptance. Mac compilation alone cannot establish Finder usability.
