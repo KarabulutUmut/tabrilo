@@ -74,6 +74,7 @@ var checks = new (string Name, Func<Task> Run)[]
 {
     ("Semantic catalog and local preferences", Contracts),
     ("Operation routing and output policy", OperationPolicy),
+    ("Drag modifiers and native Alt shortcuts", DragKeyChords),
     ("Wheel sectors and editor coordinate transforms", DesktopGeometry),
     ("Atomic output, original hashes and cancellation", Atomic),
     ("Native PNG validation, masks, crop and rotation", Redaction),
@@ -181,6 +182,68 @@ async Task OperationPolicy()
         QuickOperations.Handles(id) && OperationRouting.For(id) == Presentation.Quick), "direct format commands");
     Require(OperationRouting.For("image.redact") == Presentation.Editor && !QuickOperations.Handles("image.redact") &&
         OperationRouting.For("pdf.compress", advanced: true) == Presentation.Choices, "editor and explicit advanced routing");
+}
+
+Task DragKeyChords()
+{
+    const int shift = 0xa0, ctrl = 0xa2, left = 0xa4, right = 0xa5, tab = 0x09;
+    var keys = new DragModeKeys(_ => false);
+    int Press(int key, bool eligible = true) => keys.Observe(key, true, eligible);
+    int Release(int key) => keys.Observe(key, false, false);
+    void Silent(params int[] events) =>
+        Require(events.All(index => index == -1), "shortcut unexpectedly requested a wheel");
+
+    foreach (var alt in new[] { left, right })
+    {
+        keys.Begin();
+        Silent(Press(alt), Press(alt));
+        Require(Release(alt) == 2, "one solo Alt on release");
+        Silent(Release(alt));
+
+        Silent(Press(alt), Press(tab), Release(tab), Release(alt));
+        Silent(Press(alt), Press(tab), Release(alt), Release(tab));
+        Silent(Press(alt), Press(tab), Press(tab), Release(tab), Press(alt), Press(tab), Release(tab), Release(alt));
+        Silent(Press(alt), Press(shift), Press(tab), Release(tab), Release(shift), Release(alt));
+        Silent(Press(alt), Press(shift + 1), Press(tab), Release(alt), Release(shift + 1), Release(tab));
+        Silent(Press(alt), Press(tab), Release(tab), Press(shift), Press(tab), Release(shift), Release(tab), Release(alt));
+        Silent(Press(alt), Press(ctrl), Release(ctrl), Release(alt));
+        Silent(Press(alt), Press(0x46), Release(0x46), Release(alt));
+        Silent(Press(alt, false), Press(alt), Release(alt));
+        Silent(Press(alt));
+        Require(Release(alt) == 2, "fresh Alt after a chord in the same drag");
+    }
+
+    Silent(Press(left), Press(right), Release(left), Release(right));
+    // German AltGr starts with a simulated left Ctrl, before the right Alt edge.
+    foreach (var altFirst in new[] { false, true })
+    {
+        Silent(keys.Observe(ctrl, true, true, 0x21d), Press(right), Press(tab), Release(tab));
+        if (altFirst) Silent(Release(right), Release(ctrl));
+        else Silent(Release(ctrl), Release(right));
+    }
+    Silent(keys.Observe(ctrl, true, true, 0x21d), Press(right), Release(right), Release(ctrl));
+    Require(keys.Observe(ctrl, true, true, 0x1d) == 1, "physical left Ctrl after AltGr");
+    Silent(Release(ctrl));
+    Require(Press(ctrl + 1) == 1, "right Ctrl remains immediate");
+    Silent(Release(ctrl + 1));
+    Silent(Press(left));
+    keys.Begin();
+    Silent(Release(left)); // previous drag ended before Alt came up
+    foreach (var preheld in new[] { left, ctrl, shift, tab, 0x5b, 0x5c })
+    {
+        var started = new DragModeKeys(key => key == preheld);
+        started.Begin();
+        Silent(started.Observe(left, true, true), started.Observe(left, false, false));
+    }
+
+    Require(Press(shift) == 0, "Shift remains immediate");
+    Silent(Press(shift), Press(shift + 1), Release(shift), Release(shift + 1));
+    Require(Press(ctrl) == 1, "Ctrl remains immediate");
+    Silent(Release(ctrl), Press(left));
+    var remapped = new[] { "Alt", "Shift", "Ctrl" };
+    Require(Array.IndexOf(remapped, WheelCatalog.Shared.Bindings[Release(left)]) == (int)WheelMode.Convert,
+        "Alt release uses the configured mode");
+    return Task.CompletedTask;
 }
 
 Task DesktopGeometry()

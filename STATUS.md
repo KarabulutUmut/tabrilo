@@ -41,6 +41,25 @@ The Mac job also checks checkout isolation and cleanup, launches the installed p
 and runs `--self-check` and `--office-check`. The Windows job exercises an executable lock and native Home conversions.
 Their temporary outputs stay on the runners. See each PR's checks for final exit statuses and logs.
 
+## Windows drag switching
+
+Local branch `codex/windows-drag-alttab` starts at `c4b720d`. Evidence is ignored under
+`artifacts/verification/drag-alttab/`. See `commands.json` and `environment-before.json` for commands and environment.
+On Windows 10 Home 19045.6466 x64, PowerShell 7.6.9 and SDK 10.0.405, the Release suite passed 22/22
+with bundled Office. A regression test reproduced the simulated AltGr Control opening Tools before the correction.
+See `altgr-before.log`, `release.log` and `decode.log`. Both original WebPs are unchanged. Offline Edge previews
+at 1280, 390 and 320 px show them together before Quick start (`readme.json` and `readme-*.png`).
+
+Verified with evidence from owner-operated Explorer and Desktop drags, separate from automated keyboard checks.
+The prior daily build blocked a drop. With Tabrilo quit, Explorer moved the baseline PNG. The isolated candidate
+matched that move with Home open and closed, slow repeated Tab, Alt then Shift+Tab, German AltGr and a Desktop drag.
+Each file arrived once with its original SHA-256 and no extra output. See `native.json` and `verified-moves.json`.
+The owner also reported success with both release orders, a fresh Alt tap after switching, Ctrl and mouse-up first.
+After acquisition, outside, center, gap and Escape cancellations left the receiver empty. Returning to JPG on
+sample 11 produced one adjacent JPEG. All 20 disposable source hashes were accounted for (`wheel-files.json`).
+The WPF suite separately exercised 24 keyboard wheels across two displays (`artifacts/tests/20261218-011818-8988`).
+A second receiving app was not independently verified. Keep the historical 0.2.8 campaign deferred.
+
 ## Prior Windows verification
 
 Windows 10 Home 22H2 x64 build 19045.6466, PowerShell 7.6.9 and SDK 10.0.405 passed clean source builds.

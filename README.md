@@ -5,8 +5,8 @@ read QR codes and manage archives locally. The native Windows and macOS apps inc
 offline Word and PowerPoint conversion. Tabrilo is distributed as source and updated by hand.
 
 <p align="center">
-  <img src="docs/images/macos-convert-wheel.webp" width="460" alt="Tabrilo’s Convert wheel on macOS over a dragged PDF, offering JPG and PNG">
-  <br><em>Convert a PDF to images on macOS</em>
+  <img src="docs/images/macos-convert-wheel.webp" width="350" alt="Tabrilo on macOS showing JPG and PNG choices for a dragged PDF">
+  <img src="docs/images/macos-crop-editor.webp" width="364" alt="Tabrilo’s image editor on macOS cropping a screenshot of the wheel">
 </p>
 
 ## Quick start
@@ -55,6 +55,9 @@ Start dragging in Explorer or Finder. Tap a key and release it while holding the
 | Control | Tools for the selected files |
 | Alt (Windows) or Option (Mac) | Actions such as Copy, Move and Share |
 
+On Windows, tap and release **Alt** by itself to open Actions. To switch windows during an ordinary drag,
+hold **Alt** and press **Tab** while keeping the mouse button down.
+
 **PDF to images** · Drag a PDF, tap Shift, then release the mouse button on JPG or PNG.
 Conversions save beside the original by default. Multiple page images go in a new sibling folder.
 You can also drop files on Home. For DOCX and PPTX, choose PDF, PNG or JPG and check the fonts and pagination.
@@ -66,15 +69,6 @@ Escape cancels too. On Home, use **Actions wheel** (Windows) or **View → Open 
 On Mac, check **Settings → Integration** for gesture ownership. For global Finder gestures, grant Accessibility in
 **System Settings → Privacy & Security**. Check Input Monitoring if prompted. macOS may ask again after a rebuild
 because the app is signed locally. Home works without global gestures.
-
-### Edit an image
-
-Open a screenshot in **Crop**, adjust the frame and save a copy. Here the image is the wheel screenshot above.
-
-<p align="center">
-  <img src="docs/images/macos-crop-editor.webp" width="760" alt="Tabrilo’s Crop image editor on macOS framing the Convert wheel screenshot">
-  <br><em>Crop a screenshot on macOS</em>
-</p>
 
 ## Update manually
 

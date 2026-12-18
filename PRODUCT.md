@@ -121,6 +121,8 @@ Use bounded background rendering/scanning and cancellation. Never upload files t
 Home, Recent results, Settings, and focused contextual editors; no dashboard clutter.
 Accept file picker, normal drag/drop, and explicit clipboard file/image paste. Preserve ordinary text-field paste.
 Drag real files, then tap Shift for conversion formats, Control for contextual tools, or Alt/Option for six file actions.
+On Windows, Shift and Control respond on press. Alt must be tapped alone and released while still dragging.
+Alt+Tab (including repeated and reverse switching) and AltGr leave ordinary drags with Windows.
 Tap another key to switch in place. Releasing a modifier keeps the wheel open. The wheel stays at its invocation point.
 Release on an enabled slice to commit once. Escape or releasing the primary button elsewhere cancels that drag.
 Moving out while held permits returning. Copy-like drops must never request a destructive native move.
