@@ -118,6 +118,8 @@ Uninstall preserves preferences by default unless the user explicitly requests d
 
 The wheel requires real global file-drag activation plus normal in-app drag/drop and a keyboard equivalent.
 Windows: use native/OLE drag payloads and a suitable overlay; do not infer dragged files by stealing the clipboard.
+The Explorer/Desktop hook forwards every key. An eligible Alt press stays pending until release, without a target.
+Any intervening key disqualifies it. AltGr's simulated Control counts as held but cannot invoke a mode.
 Do not inject DLLs into Explorer, install privileged drivers, or require administrator rights for normal interaction.
 Hook only the input needed for the explicit gesture; release resources on exit, failure, or permission denial.
 Windows observes button edges from Explorer and scopes key observation to the held gesture.
