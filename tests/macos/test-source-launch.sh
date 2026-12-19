@@ -9,6 +9,10 @@ for i in 1 2 3 4 5; do
     sleep 1
 done
 [ "$(ps -p "$pid" -o comm=)" = "$app/Contents/MacOS/Tabrilo" ] || exit 1
+# A second direct launch must yield to the existing owner without showing another Home.
+result=0
+"$app/Contents/MacOS/Tabrilo" || result=$?
+[ "$result" = 1 ] && kill -0 "$pid" || exit 1
 if sh apps/macos/build.sh --install > "$RUNNER_TEMP/running.log" 2>&1; then exit 1; fi
 grep -F 'quit Tabrilo from the menu bar' "$RUNNER_TEMP/running.log"
 kill -TERM "$pid"

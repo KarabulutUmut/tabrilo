@@ -50,7 +50,10 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
     {
         try
         {
-            var home = new Tabrilo.Windows.MainWindow();
+            var file = Path.Combine(evidence, "preferences.json");
+            const string legacy = """{"version":2,"checkUpdatesOnStartup":true,"useTray":false,"jpegQuality":80}""";
+            File.WriteAllText(file, legacy);
+            var home = new Tabrilo.Windows.MainWindow(evidence);
             MainWindow = home;
             home.Show();
             var state = (ViewState)home.DataContext;
@@ -60,6 +63,10 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 Theme.Apply(theme);
                 await Save(home, "settings-" + theme);
             }
+            var scroll = ((Grid)home.Content).Children.OfType<ScrollViewer>().Single();
+            scroll.ScrollToBottom();
+            await Save(home, "settings-about");
+            scroll.ScrollToTop();
             Theme.Apply("Dark", 1.5);
             state.Dispatch.Execute("settings");
             if (home.FontSize != 21) throw new InvalidOperationException("Text scale was not applied.");
@@ -181,6 +188,8 @@ public sealed class DesktopAcceptance(string picture, string document, string ev
                 displays = System.Windows.Forms.Screen.AllScreens.Select(s => new { s.DeviceName, s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height, dpi = displayDpi[s.DeviceName] }) };
                 File.WriteAllText(Path.Combine(evidence, "desktop.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
             }
+            if (File.ReadAllText(file) != legacy || Directory.Exists(Path.Combine(evidence, "Updates")))
+                throw new IOException("Startup changed the legacy profile or created an update cache.");
             var quit = LogicalButtons(home).Single(button => Equals(button.Content, "Quit Tabrilo"));
             quit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

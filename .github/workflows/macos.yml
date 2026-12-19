@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      from_revision:
+        description: Optional full ancestor SHA for a source installation migration
+        type: string
+        required: false
   schedule:
     - cron: '42 6 * * 1'
 permissions:
@@ -17,10 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Test release and audit gates with offline fixtures
-        run: |
-          /usr/bin/python3 -I tests/maintenance/test_audit.py
-          /usr/bin/python3 -I tests/maintenance/test_release.py
+      - name: Test native audit failures with offline fixtures
+        run: /usr/bin/python3 -I tests/maintenance/test_audit.py
   source:
     name: Apple Silicon source build and exports
     if: github.event_name != 'schedule'
@@ -35,6 +38,7 @@ jobs:
         shell: pwsh
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          FROM_REVISION: ${{ inputs.from_revision }}
         run: ./scripts/test-source.ps1
   compile:
     if: github.event_name != 'schedule'
@@ -66,14 +70,21 @@ jobs:
         run: python3 -B tests/macos/test_review.py
       - name: Exercise install ownership, rollback and interruption recovery
         run: /usr/bin/python3 -B tests/macos/test_source_install.py
-      - name: Test release asset policy
+      - name: Verify the development app, offline exports and renderer integrity
         run: |
-          xcrun swiftc -import-objc-header apps/macos/TabriloReleaseRedirect.h apps/macos/Sources/UpdateDelivery.swift tests/macos/UpdatePolicy.swift -o "$RUNNER_TEMP/update-policy"
-          "$RUNNER_TEMP/update-policy"
-      - name: Package Tabrilo and verify bundled offline DOCX and PPTX exports
-        run: sh apps/macos/package.sh
-      - name: Inspect the package receipt
-        run: cat artifacts/package/macos/*/core/review.json
+          sh apps/macos/build.sh
+          sh tests/macos/check-bundled-renderer.sh
+      - name: Exercise AppKit settings, shortcuts, jobs, wheel and cancellation
+        timeout-minutes: 5
+        run: |
+          app="$PWD/artifacts/development.noindex/core/Tabrilo.app"
+          "$app/Contents/MacOS/Tabrilo" --desktop-check "$PWD/tests/fixtures/navigation.pdf" "$RUNNER_TEMP/desktop"
+          test -s "$RUNNER_TEMP/desktop/desktop.json"
+      - name: Exercise native editors with generated inputs
+        timeout-minutes: 5
+        run: |
+          app="$PWD/artifacts/development.noindex/core/Tabrilo.app"
+          "$app/Contents/MacOS/Tabrilo" --editor-check "$RUNNER_TEMP/editors"
   dependencies:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15

@@ -35,7 +35,7 @@ class AuditTest(unittest.TestCase):
             self.assertEqual(audit["main"](lambda _: "{}"), 1)
         rows = {r["component"] for r in json.loads(output.getvalue())}
         self.assertEqual(rows, {"windows-qpdf","macos-qpdf","windows-office","macos-office",
-                                "windows-office-bytes","macos-office-bytes","archive","webp","windows-sdk","windows-runtime"})
+                                "windows-office-bytes","macos-office-bytes","actionlint","archive","webp","windows-sdk","windows-runtime"})
 
 
 if __name__ == "__main__":

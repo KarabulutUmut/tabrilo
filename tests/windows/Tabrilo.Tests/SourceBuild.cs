@@ -44,6 +44,8 @@ internal static class SourceBuild
                     if (app.MainWindowHandle != IntPtr.Zero)
                         button = AutomationElement.FromHandle(app.MainWindowHandle).FindFirst(TreeScope.Descendants, condition);
                 }
+                using var owner = Mutex.OpenExisting(@"Local\Tabrilo-Wheel");
+                if (owner.WaitOne(0)) throw new IOException("Home did not hold the single-instance lock.");
                 ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                 while (!File.Exists(output)) await Wait();
                 if (ext == "heic")
@@ -56,6 +58,9 @@ internal static class SourceBuild
                 else OfficeLinks.CheckExport(output, ext);
                 if (!SHA256.HashData(File.ReadAllBytes(input)).SequenceEqual(original))
                     throw new InvalidDataException("Input changed.");
+                if (!app.CloseMainWindow()) throw new IOException("Cannot close Home.");
+                while (app.MainWindowHandle != IntPtr.Zero) await Wait();
+                await Wait();
                 Console.WriteLine($"PASS Home {ext} to {format}, decoded output and unchanged source: {output}");
             }
             finally

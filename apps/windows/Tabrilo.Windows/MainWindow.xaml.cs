@@ -16,9 +16,8 @@ namespace Tabrilo.Windows;
 
 public partial class MainWindow : Window
 {
-    private static readonly string DataRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Desktop.InstallIdentity);
-    private readonly LocalState storage = new(DataRoot);
+    private readonly string dataRoot;
+    private readonly LocalState storage;
     private readonly ViewState state;
     private readonly OperationCoordinator operations;
     private readonly Desktop desktop;
@@ -29,8 +28,13 @@ public partial class MainWindow : Window
     private string page = "home";
     private bool quitting;
 
-    public MainWindow()
+    public MainWindow() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Desktop.InstallIdentity)) { }
+
+    internal MainWindow(string dataRoot)
     {
+        this.dataRoot = dataRoot;
+        storage = new(dataRoot);
         InitializeComponent();
         state = new(id => _ = Dispatch(id), CancelJob);
         DataContext = state;
@@ -170,7 +174,7 @@ public partial class MainWindow : Window
         if (bitmap is null) { state.Status = "The clipboard has no file or image."; return; }
         if ((long)bitmap.PixelWidth * bitmap.PixelHeight > 45_000_000)
             throw new ArgumentException("The pasted image exceeds the 45-megapixel limit.");
-        var folder = Path.Combine(DataRoot, "Clipboard");
+        var folder = Path.Combine(dataRoot, "Clipboard");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, $"Pasted image {Guid.NewGuid():N}.png");
         try
