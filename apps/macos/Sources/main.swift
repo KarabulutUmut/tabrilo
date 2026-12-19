@@ -108,7 +108,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if desktopCheck.count == 2 {
                 Task { await MacDesktopCheck.run(app: self, home: home, wheel: wheel, fixture: desktopCheck[0], evidence: desktopCheck[1]) }
             }
-        } catch { say(error.localizedDescription) }
+        } catch {
+            if !desktopCheck.isEmpty {
+                FileHandle.standardError.write(Data(("AppKit launch failed: " + error.localizedDescription + "\n").utf8))
+                exit(1)
+            }
+            say(error.localizedDescription)
+        }
     }
 
     private func installMenus(_ bindings: MacShortcuts) throws {

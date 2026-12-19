@@ -8,11 +8,30 @@ enum MacDesktopCheck {
         if !truth { throw FileProblem(message) }
     }
 
+    // Hosted checks can inspect our own AppKit views without requesting Screen Recording.
+    // The full desktop driver still captures WindowServer composition on a physical Mac.
+    static var hosted: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted"
+    }
+
     static func capture(_ window: NSWindow, _ url: URL) throws {
         guard window.isVisible, window.windowNumber > 0, !FileManager.default.fileExists(atPath: url.path) else {
             throw FileProblem("Expected a visible test window and a fresh capture path.")
         }
         window.displayIfNeeded()
+        print("Capturing \(url.lastPathComponent) using \(hosted ? "AppKit" : "WindowServer")")
+        if hosted {
+            guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                throw FileProblem("Cannot allocate the visible test view's bitmap.")
+            }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            guard let data = rep.representation(using: .png, properties: [:]), NSImage(data: data) != nil else {
+                throw FileProblem("Cannot render the visible test view.")
+            }
+            try data.write(to: url, options: .withoutOverwriting)
+            return
+        }
         let capture = Process()
         capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
@@ -73,6 +92,7 @@ enum MacDesktopCheck {
             let file = dir.appendingPathComponent("Navigation.pdf")
             try fm.copyItem(at: fixture, to: file)
             try verifyRecovery(in: evidence)
+            print("Isolated profile recovery passed.")
             let initialMemory = memory()
             let digest = SHA256.hash(data: try Data(contentsOf: file))
             let before = ProcessInfo.processInfo.systemUptime
