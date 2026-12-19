@@ -43,7 +43,7 @@ Their temporary outputs stay on the runners. See each PR's checks for final exit
 
 ## Windows drag switching
 
-Local branch `codex/windows-drag-alttab` starts at `c4b720d`. Evidence is ignored under
+The change merged in [#19](https://github.com/KarabulutUmut/tabrilo/pull/19). Evidence is ignored under
 `artifacts/verification/drag-alttab/`. See `commands.json` and `environment-before.json` for commands and environment.
 On Windows 10 Home 19045.6466 x64, PowerShell 7.6.9 and SDK 10.0.405, the Release suite passed 22/22
 with bundled Office. A regression test reproduced the simulated AltGr Control opening Tools before the correction.

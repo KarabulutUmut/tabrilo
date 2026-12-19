@@ -42,10 +42,10 @@
   "nuget": [
     {
       "id": "Microsoft.WindowsAppSDK.InteractiveExperiences",
-      "version": "2.7.0",
+      "version": "2.7.2",
       "license": "Microsoft Windows App SDK license, section 3",
       "purpose": "Self-contained desktop acrylic composition for the WPF wheel",
-      "source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.0"
+      "source": "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.2"
     },
     {
       "id": "BouncyCastle.Cryptography",
@@ -91,14 +91,14 @@
     },
     {
       "id": "System.IO.Hashing",
-      "version": "11.0.0",
+      "version": "11.0.1",
       "license": "MIT",
       "purpose": "Streamed ZIP CRC-32 integrity checks",
       "source": "https://github.com/dotnet/runtime"
     },
     {
       "id": "System.Security.Cryptography.Pkcs",
-      "version": "11.0.0",
+      "version": "11.0.1",
       "license": "MIT",
       "purpose": "Explicit patched PDFsharp dependency",
       "source": "https://github.com/dotnet/runtime"
