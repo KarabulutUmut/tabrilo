@@ -64,7 +64,7 @@ Do not create empty analytics cards, marketing banners, dummy statistics, or unn
 The selected file list supports multi-select, clear filenames/types, unsupported reasons, and removing items without deleting originals.
 Recent results show outputs, operation labels, missing-file states, open/reveal actions, and clear/disable controls.
 Do not store unredacted previews in history. Keep the history limit at 50 references.
-Settings groups: Appearance, Shortcuts/Wheel, Files/Exports, Privacy/History, Startup/Tray, Updates/About.
+Settings groups: Appearance, Shortcuts/Wheel, Files/Exports, Privacy/History, Startup/Tray, About.
 Integration shows “Word & PowerPoint conversion” with “Included, works offline”. Components identifies the renderer and links to notices.
 Only offer controls that actually affect behavior; an unimplemented preference is not a functioning feature.
 
@@ -126,15 +126,15 @@ Make multiple results easy to select/copy. A URL's real destination must remain 
 No automatic navigation, link preview network request, executable scheme, or clipboard replacement.
 No-code-found, unsupported input, and cancelled scan are distinct outcomes.
 
-## Jobs, errors, and updates
+## Jobs, errors and background operation
 
 Keep long operations off the UI thread. Allow cancellation and show which inputs succeeded or failed.
 Use determinate progress only when measurable; otherwise a labeled busy state with cancellation.
 Export succeeds only after the output exists and validates; show its real location with Open/Reveal actions.
 Keep job outcomes available from Jobs and show compact feedback near the user’s work. Preserve errors and partial results until dismissal.
 Provide concise actionable errors and optional sanitized technical detail, not raw stack traces in primary UI.
-Local builds have no configured update channel. Preserve the inactive state and the existing About and version treatment.
-Keep consent, busy handling and signature failure feedback for isolated updater tests. Source updates happen outside the app.
+Keep About, version, revision and component information accessible. Omit update settings, menu commands and prompts.
+Manual updates take place outside the app after the user finishes work and quits.
 Make tray behavior visible. Launch at login is opt-in. Distinguish closing Home from Quit.
 
 ## Accessibility and visual verification

@@ -6,9 +6,10 @@
 Windows uses the source-built `artifacts/local/windows-x64` payload in the active checkout.
 Apple Silicon uses the source-built `~/Applications/Tabrilo.app`. A development build is optional and checkout-only.
 Keep each daily app, user profile and required receipts intact. Builds leave startup choice and privacy grants alone.
-There are no public bundles or active feeds. Maintenance updates preserve the accepted UI and offline renderer.
+There is no in-app updater or binary distribution workflow. Old manual build receipts remain part of recovery.
+The draft PR records the tested revisions, commands, results, migration sizes and MacBook handoff.
 
-## Mac installation evidence
+## Earlier Mac installation evidence
 
 Verified with evidence on Apple Silicon, macOS 26.6.2, Xcode 27.3 and system Python 3.9.6.
 Local logs under ignored `artifacts/source-install-check/` are separate from CI. Destructive tests use disposable homes.
@@ -30,16 +31,21 @@ At `6e0522f`, rerunning `sh apps/macos/build.sh --install` in the same disposabl
 validated the installed app and left one receipt (`kill-build.log`, `compiled-recovery.log`).
 Unrecognized material from a build without ownership records needs inspection. Never discard an unverified path.
 
-## Native CI
+## Source replacement verification
 
-See the [Mac workflow](https://github.com/KarabulutUmut/tabrilo/actions/workflows/macos.yml)
+Implemented on both platforms. See the [Mac workflow](https://github.com/KarabulutUmut/tabrilo/actions/workflows/macos.yml)
 and [Windows workflow](https://github.com/KarabulutUmut/tabrilo/actions/workflows/windows.yml) for results by revision.
-The hosted `./scripts/test-source.ps1` jobs use clean GitHub clones. A disposable upstream lets a PR fast-forward
-from its head to GitHub's distinct integration commit when the trees match. No remote commits are created by the tests.
-The jobs exercise initial and repeat builds, refuse changed outputs and damaged dependencies, and test the resulting apps.
-The Mac job also checks checkout isolation and cleanup, launches the installed path, tests live replacement refusal
-and runs `--self-check` and `--office-check`. The Windows job exercises an executable lock and native Home conversions.
-Their temporary outputs stay on the runners. See each PR's checks for final exit statuses and logs.
+The hosted source jobs use clean GitHub clones, repeat builds and a disposable upstream for fast-forward checks.
+Same-tree integration checks cover revision changes only. Use the Mac workflow’s optional full ancestor SHA
+for real migration, including an older checkout app, signed installation, profile and receipt.
+The Windows equivalent uses an isolated old checkout tracking the candidate and the README update command.
+Check both final outputs for updater dependencies. Reject modified output, corrupt qpdf and busy builds.
+Run renderer tamper tests on disposable copies. CI never uploads runnable apps.
+
+Verified locally on Windows 10 x64 with SDK 10.0.405 during removal. The Release suite with bundled Office
+passed 20 groups after retiring two installer-only groups. Both PNG and JPG now cover both pages.
+The desktop driver uses an isolated legacy profile. Physical Finder and permissions remain for MacBook acceptance.
+Keep main and daily installations unchanged until separate acceptance and adoption.
 
 ## Windows drag switching
 
@@ -73,7 +79,7 @@ The owner approved both native glass treatments. Windows 0.2.0 is the functional
 Windows 0.2.8 build `20261210-212010-4b8c3c2a` from `d2c3f8e` and its 0.2.7 recovery build are historical.
 Both installer-based copies were removed during the migration to the source-built Windows app.
 Historical private evidence under `artifacts/verification/owner-review` and `artifacts/verification/final-windows` includes
-native contrast captures, installed checks, retention, update and profile preservation evidence. Keep it off GitHub.
+native contrast captures and historical profile preservation evidence. Keep it off GitHub.
 Physical Windows Explorer/Desktop checks on 0.2.8 remain owner-deferred, **0/20**. Historical 0.2.4 passed 20/20.
 Hosted keyboard tests and prior cancellation checks cannot substitute for that matrix. No repeat acceptance was requested.
 

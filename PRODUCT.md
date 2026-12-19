@@ -14,7 +14,7 @@ Each platform presents one Tabrilo app with offline Word and PowerPoint conversi
 The public GitHub repository is the distribution channel. Clone with Git and build locally on Windows x64 or Apple Silicon.
 Setup needs network access for pinned dependencies. File processing works offline after the build.
 Updating is an explicit fast-forward pull followed by the same build command after quitting the app.
-No background pulls, automatic execution of downloaded updates, hosted feeds, account or paid signing identity.
+No in-app updater, background pulls, binary releases, hosted feeds, account or paid signing identity.
 Windows rebuilds this checkout's verified output. On Mac, explicit installation maintains one app in the user's
 Applications folder across checkouts. A development build stays inside its clone. Preserve unrelated copies.
 Never launch Home, register startup, migrate profiles or grant permissions during a build or install.
@@ -168,6 +168,7 @@ Require a real image conversion and multi-page DOCX and PPTX exports with the re
 Test Mac adoption, running and concurrent refusals, recovery across the exchange and cleanup of verified outputs.
 Repeated interruptions must not accumulate work. Resume only proven operations and identify ambiguous material for inspection.
 Reject a busy or unfamiliar destination. Preserve the previous working app on failure.
-Retain existing isolated installer and signed-update safeguards for compatibility testing.
+Exercise an earlier source build with its original receipt and enabled legacy preference in isolation.
+Verify replacement removes the old updater from the app without rewriting profiles or sweeping old caches.
 Distinguish native processing evidence from desktop acceptance. Mac compilation alone cannot establish Finder usability.
 Do not reduce scope silently. Record incomplete requirements in STATUS.md and the final report.

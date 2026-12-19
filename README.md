@@ -3,6 +3,7 @@
 Drag a file, tap a key, and drop it on the tool you want. Convert images, work with PDFs,
 read QR codes and manage archives locally. The native Windows and macOS apps include
 offline Word and PowerPoint conversion. Tabrilo is distributed as source and updated by hand.
+The app never checks for or downloads updates.
 
 <p align="center">
   <img src="docs/images/macos-convert-wheel.webp" width="350" alt="Tabrilo on macOS showing JPG and PNG choices for a dragged PDF">
@@ -100,8 +101,8 @@ DOCX or PPTX export. You don't need Microsoft Office or a separate LibreOffice i
 
 | Platform | Verified inputs | Approximate free space to allow |
 | --- | --- | --- |
-| [Windows](shared/dependencies.json) | Locked NuGet packages, qpdf and LibreOffice | 7 GB including a 1.88 GB app folder |
-| [Mac](shared/macos-dependencies.json) | Sparkle, libarchive, libwebp, qpdf and LibreOffice | 4 GB including a 0.82 GB app |
+| [Windows](shared/dependencies.json) | Locked NuGet packages, qpdf and LibreOffice | 7 GB including about 1.87 GB for the app folder |
+| [Mac](shared/macos-dependencies.json) | libarchive, libwebp, qpdf and LibreOffice | 4 GB including about 0.8 GB for the app |
 
 Allow room for a second copy and temporary files during the build, plus the SDK or Xcode.
 The clone caches downloads in `.tools` and, on Windows, `.nuget`.
