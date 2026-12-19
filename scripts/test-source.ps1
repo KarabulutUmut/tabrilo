@@ -57,6 +57,26 @@ function Assert-OneOutput {
         throw 'Unexpected Mac build, journal or staging output.'
     }
 }
+function Assert-SourceNotices {
+    $licenses = if ($IsWindows) { "$target/licenses" } else { "$target/Contents/Resources/licenses" }
+    if ((Get-FileHash "$licenses/THIRD_PARTY_NOTICES.txt").Hash -cne (Get-FileHash THIRD_PARTY_NOTICES.txt).Hash) {
+        throw 'The installed third-party notices differ from the source.'
+    }
+    if ($IsWindows) {
+        if ((Get-FileHash "$licenses/materials.json").Hash -cne (Get-FileHash packaging/materials.json).Hash) {
+            throw 'The installed component manifest differs from the source.'
+        }
+        $materials = Get-Content -Raw packaging/materials.json | ConvertFrom-Json -AsHashtable
+        $notices = Get-Content -Raw THIRD_PARTY_NOTICES.txt
+        $files = @($materials.components.runtime.exceptions.Values | ForEach-Object { $_ } | Sort-Object -Unique)
+        if ($files.Count -ne 6) { throw 'Review the six Windows runtime license exceptions.' }
+        foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath "$target/$file" -PathType Leaf) -or !$notices.Contains($file)) {
+                throw "Missing runtime file or notice for $file."
+            }
+        }
+    }
+}
 function Test-LocalBuild([string] $Phase) {
     if ((git status --porcelain)) { throw 'Expected a clean checkout.' }
     $revision = if ($Phase -eq 'fast-forward') { $integration } else { git rev-parse HEAD }
@@ -79,6 +99,7 @@ function Test-LocalBuild([string] $Phase) {
         if ($source -ne $revision) { throw 'Unexpected Mac build identity.' }
         codesign --verify --strict --deep $target
     }
+    Assert-SourceNotices
     Assert-OneOutput
     if ((git rev-parse HEAD) -ne $revision -or !(Test-Path -LiteralPath $binary -PathType Leaf) -or (Test-Path artifacts/package)) {
         throw 'Missing app or retained staging/package output.'
