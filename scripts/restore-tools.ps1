@@ -1,13 +1,11 @@
 <#
 .SYNOPSIS
 Downloads checksum-pinned portable build assets into this workspace.
-.PARAMETER Installer
-Also downloads the portable NSIS compiler.
 .PARAMETER Validation
 Also downloads actionlint for repository validation.
 #>
 [CmdletBinding()]
-param([switch] $Installer, [switch] $Validation, [switch] $Office, [switch] $Help)
+param([switch] $Validation, [switch] $Office, [switch] $Help)
 if ($Help) { Get-Help $PSCommandPath; exit 0 }
 . "$PSScriptRoot/common.ps1"
 
@@ -52,17 +50,6 @@ try {
             } finally { [IO.File]::Delete($partial) }
         }
         if ((Get-FileHash $msi).Hash -ne $pins.office.sha256) { throw 'Cached Office MSI digest mismatch.' }
-    }
-    if ($Installer) {
-        $nsisZip = Join-Path $tools 'nsis-3.13.zip'
-        $origin = $pins.nsis.url
-        if (!(Test-Path -LiteralPath $nsisZip)) {
-            $landing = (Invoke-WebRequest $origin).Content
-            $download = [regex]::Match($landing, 'https://downloads\.sourceforge\.net/project/nsis/NSIS%203/3\.13/nsis-3\.13\.zip\?[^"''<> ]+')
-            if (!$download.Success) { throw 'The upstream NSIS download link is unavailable.' }
-            $origin = [Net.WebUtility]::HtmlDecode($download.Value)
-        }
-        Expand-VerifiedAsset $origin $pins.nsis.sha256 $nsisZip (Join-Path $tools 'nsis-unpacked')
     }
     exit 0
 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }

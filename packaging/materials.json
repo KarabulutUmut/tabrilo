@@ -1,8 +1,7 @@
 {
   "version": 1,
   "windows-x64": {
-    "core": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "nsis"],
-    "office": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "nsis", "libreoffice"]
+    "office": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "libreoffice"]
   },
   "macos-arm64": {
     "core": ["mac-native", "mac-frameworks", "libreoffice"]
@@ -36,7 +35,7 @@
       "version": "2.7.2", "status": "blocked", "inventory": "licenses/components.json",
       "terms": "Microsoft Windows App SDK license section 3",
       "notices": ["licenses/microsoft.windowsappsdk.interactiveexperiences-license.txt", "licenses/microsoft.windowsappsdk.base-license.txt"],
-      "required": "Review windows-appsdk.json generated alongside the promotion receipt. Each deployed DLL, WinMD and PRI is matched by digest against its locked NuGet assets. Approve redistribution terms before promotion."
+      "required": "Use scripts/inspect-appsdk.ps1 on the source output. Each deployed DLL, WinMD and PRI is matched by digest against its locked NuGet assets. Approve redistribution terms before redistribution."
     },
     "magick-native": {
       "binary": "Magick.Native-Q8-x64.dll", "version": "Magick.NET 15.1.2",
@@ -50,7 +49,6 @@
       "terms": "https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files",
       "status": "blocked", "required": "Confirm the distributor holds applicable Visual Studio redistribution rights for the bundled Microsoft CRT DLLs and verify each basename against the matching REDIST list."
     },
-    "nsis": { "version": "3.13", "notices": "licenses/NSIS-COPYING.txt", "status": "recorded" },
     "libreoffice": {
       "version": "26.8.3.1", "windowsCrt": "14.44.35211.0 x86 and x64", "sourceManifest": "licenses/Upstream/LibreOffice-sources.json",
       "macSourceManifest": "packaging/licenses/LibreOffice-macos-sources.json",
