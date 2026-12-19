@@ -16,7 +16,7 @@ manifest="$root/shared/macos-dependencies.json"
 url=$(plutil -extract "assets.$component.url" raw -o - "$manifest")
 hash=$(plutil -extract "assets.$component.sha256" raw -o - "$manifest")
 case "$component" in
-    sparkle) archive="$cache/sparkle-2.10.1.tar.xz";;
+    sparkle) archive="$cache/sparkle-$(plutil -extract assets.sparkle.version raw -o - "$manifest").tar.xz";;
     office) archive="$cache/LibreOffice-$hash.dmg";;
     *) exit 2;;
 esac

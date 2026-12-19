@@ -1,4 +1,5 @@
-"""Build the checkout's app without installing or registering it."""
+"""Shared source build checks and checkout-only development output."""
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -17,30 +18,40 @@ MARKER = ".tabrilo-source.sha256"
 
 
 def idle():
-    running = subprocess.run(["pgrep", "-x", "-u", str(os.getuid()), "Tabrilo"], capture_output=True)
-    require(running.returncode == 1, "Finish any active jobs and quit Tabrilo from the menu bar.")
+    # Match executable names only. A compiler's output argument can also end in /Tabrilo.
+    busy = {"Tabrilo", "TabriloOfficeCommand", "TabriloOfficeWorker", "TabriloArchiveReader", "TabriloWebP"}
+    processes = subprocess.check_output(["/bin/ps", "-ww", "-U", str(os.getuid()), "-o", "comm="])
+    require(not any(os.path.basename(os.fsdecode(p)) in busy for p in processes.splitlines()),
+            "Finish any active jobs and quit Tabrilo from the menu bar.")
 
 
-def inventory(app):
+def inventory(app, details=None):
     # Signatures alone don't identify our output or cover every possible extra entry.
     result = hashlib.sha256()
+    volume = owned(app).stat().st_dev
 
     def visit(folder):
         for path in sorted(folder.iterdir()):
             info = path.lstat()
+            require(info.st_dev == volume and info.st_uid == os.getuid() and not info.st_mode & 0o022,
+                    f"Unsafe volume or ownership at {path}")
             if stat.S_ISLNK(info.st_mode):
                 value = os.readlink(path)
-                require(path.resolve().is_relative_to(app), "Link outside Tabrilo.app")
+                require(not os.path.isabs(value) and path.resolve().is_relative_to(app), "Link outside Tabrilo.app")
             elif stat.S_ISDIR(info.st_mode):
                 value = None
                 visit(path)
             else:
-                require(stat.S_ISREG(info.st_mode), f"Unexpected file type at {path}")
+                require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, f"Unexpected file or hard link at {path}")
                 value = digest(path)
             entry = [str(path.relative_to(app)), info.st_mode, value]
             result.update(json.dumps(entry).encode("ascii"))
+            if details is not None:
+                details[entry[0]] = [info.st_ino, info.st_mode, value]
 
-    visit(owned(app))
+    visit(app)
+    if details is not None:
+        details["."] = [app.stat().st_ino, app.stat().st_mode, None]
     return result.hexdigest()
 
 
@@ -55,19 +66,21 @@ def validate(folder, revision=None):
 
 
 def previous():
-    if not os.path.lexists(TARGET):
+    folder = TARGET
+    if not os.path.lexists(folder):
         return None
-    owned(TARGET)
-    marker = TARGET / MARKER
-    require({p.name for p in TARGET.iterdir()} == {"Tabrilo.app", MARKER}
-            and stat.S_ISREG(marker.lstat().st_mode) and marker.stat().st_size == 64,
+    owned(folder)
+    marker = folder / MARKER
+    require({p.name for p in folder.iterdir()} == {"Tabrilo.app", MARKER}
+            and stat.S_ISREG(marker.lstat().st_mode) and marker.stat().st_size == 64 and marker.stat().st_nlink == 1,
             "Unrecognized output directory")
     expected = owned(marker).read_text()
-    require(validate(TARGET) == expected, "The existing local app has changed")
+    require(validate(folder) == expected, "The existing local app has changed")
     return expected
 
 
-def build():
+@contextmanager
+def checkout_lock():
     for path in (OUTPUT.parent, OUTPUT):
         path.mkdir(exist_ok=True)
         owned(path)
@@ -76,24 +89,54 @@ def build():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         idle()
+        yield
+    finally:
+        os.close(lock)
+
+
+def source_revision():
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal"]):
+        revision += "-dirty"
+    return revision
+
+
+def compile_app(stage):
+    command = ["sh", "apps/macos/build.sh", "core", stage]
+    locks = ()
+    if stage.is_dir():
+        # A surviving compiler must keep recovery out of its workspace even
+        # after the parent installer is killed.
+        from install_work import compiler_lock
+        locks = (compiler_lock(stage),)
+        command.append("--staged")
+    try:
+        subprocess.run(command, check=True, pass_fds=locks,
+                       env=dict(os.environ, TABRILO_PACKAGE_CHANNEL="review", TABRILO_COORDINATED="0"))
+    finally:
+        for fd in locks:
+            os.close(fd)
+
+
+def publish(stage, target, exclusive):
+    operation = ["xcrun", "swift", ROOT / "apps/macos/SwapReview.swift", stage, target]
+    if exclusive:
+        operation.append("--exclusive")
+    subprocess.run(operation, check=True)
+
+
+def build():
+    with checkout_lock():
         prior = previous()
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal"]):
-            revision += "-dirty"
+        revision = source_revision()
         with tempfile.TemporaryDirectory(prefix=".build-", dir=OUTPUT) as work:
             stage = Path(work) / "core"
-            subprocess.run(["sh", "apps/macos/build.sh", "core", stage], check=True,
-                           env=dict(os.environ, TABRILO_PACKAGE_CHANNEL="review", TABRILO_COORDINATED="0"))
+            compile_app(stage)
             (stage / MARKER).write_text(validate(stage, revision))
             require(previous() == prior, "Output changed during build")
             idle()
             # On success the stage contains only the verified prior build, if any.
-            operation = ["xcrun", "swift", "apps/macos/SwapReview.swift", stage, TARGET]
-            if prior is None:
-                operation.append("--exclusive")
-            subprocess.run(operation, check=True)
-    finally:
-        os.close(lock)
+            publish(stage, TARGET, prior is None)
     print(TARGET / "Tabrilo.app")
 
 

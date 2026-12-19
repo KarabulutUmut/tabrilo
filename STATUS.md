@@ -1,72 +1,89 @@
 # Tabrilo status
 
-## Supported distribution
+## Source-only distribution
 
-Tabrilo is a public, source-only GitHub project. [README](README.md) owns the build, launch and manual update commands.
-[PR #16](https://github.com/KarabulutUmut/tabrilo/pull/16) starts from `987b42d` and keeps the native application code unchanged.
-[Draft #15](https://github.com/KarabulutUmut/tabrilo/pull/15) remains separate. Only its Windows runtime notice correction
-and relevant first-use guidance carry forward. Dependencies, pins, lockfiles, updater identities and feeds are unchanged.
-No binary publication, startup registration, installer promotion, credential setup or release rehearsal is part of this handoff.
+[README](README.md) is the single source for everyday setup, launch and manual updates.
+Windows uses the source-built `artifacts/local/windows-x64` payload in the active checkout.
+Apple Silicon uses the source-built `~/Applications/Tabrilo.app`. A development build is optional and checkout-only.
+Keep each daily app, user profile and required receipts intact. Builds leave startup choice and privacy grants alone.
+There are no public bundles or active feeds. Maintenance updates preserve the accepted UI and offline renderer.
 
-## Source build verification
+## Mac installation evidence
 
-Native Windows 10 Home 22H2 x64 build 19045.6466, PowerShell 7.6.9, Git 2.56.0.windows.4 and SDK 10.0.405 on PATH.
-Evidence is ignored under `artifacts/source-check/`. No existing installation, profile or recovery copy was used as a fixture.
-Cloned the public repository, checked out the review branch from a local remote and ran `.\scripts\build-local.ps1`.
-The first run produced the full local payload but exposed a stale zero-byte lock. The corrected helper explicitly sets delete-on-close.
-After removing that verified empty test lock, `git pull --ff-only` advanced `aaf0456` to `6de4b10`.
-The initial, fast-forward and repeat builds each exited 0 with a 1,877,281,780-byte output.
-The repeat checkout totaled 3,574,421,323 bytes and contained one published output. See `initial.log`, `fast-forward.log` and `repeat.log`.
-The six exceptions listed in [Microsoft's Windows .NET notices](https://github.com/dotnet/core/blob/main/license-information-windows.md)
-were present in the x64 output. See `initial-measure.log`, `fast-forward-measure.log` and `repeat-measure.log`.
-A damaged qpdf cache and an exclusive access conflict each returned 1. App and receipt hashes matched, then
-`Tabrilo.exe --self-check` returned 0. See `refusals.log`. Local Home was deliberately left closed.
-The additional checks at `4970e10` passed another fast-forward rebuild with one output (`current.log` and `current-measure.log`).
-With `TABRILO_TEST_OFFICE` pointing to the local payload's `tools/office/program/soffice.com`,
-`.\scripts\test.ps1 -Configuration Release` exited 0, 21/21. See `tests.log` and the clone's `artifacts/tests/20261212-173107-28388/office`.
-pypdf and Pillow confirmed distinct second pages, expected text and decodable JPEG/PNG exports (`decode.log`).
-`.\scripts\test-office-integrity.ps1 -Payload .\artifacts\local\windows-x64` exited 0 (`office-integrity.log`).
-The installed upgrade, separate photo sample and cross-volume move were outside the local suite.
+Verified with evidence on Apple Silicon, macOS 26.6.2, Xcode 27.3 and system Python 3.9.6.
+Local logs under ignored `artifacts/source-install-check/` are separate from CI. Destructive tests use disposable homes.
+A clean public clone with a local review upstream built `f548e8e` using `sh apps/macos/build.sh --install` twice.
+Both runs exited 0 with one signed app and no checkout app or staged predecessor (`initial.log`, `repeat.log`).
+`sh apps/macos/build.sh` exited 0 and left the installation receipt unchanged (`developer.log`).
+The clean clone advanced to `7a721bb` and removed the verified development copy (`fast-forward.log`, exit 0).
+Self-check and Office exports exited 0. Pillow and pypdf independently verified distinct pages, text and links.
+See `verification.json` for commands and `github-layout.json` for the two original README images at three viewport widths.
 
-### GitHub Actions
+At `7a721bb`, killing an installer during compilation, receipt preparation, staging, deletion or final commit
+blocked two retries per case. Evidence is under ignored `artifacts/install-recovery/`.
+`/usr/bin/python3 -B tests/macos/test_source_install.py -v` exited 0 with 25 tests (`transactions.log`).
+These exercise real same-volume exchanges and child-process termination with synthetic applications.
+The suite checks repeated interruptions, incomplete cleanup, changed files, links, legacy proof and competing locks.
+After killing a real compiler process group during `--install`, the first recovery found an empty Xcode-created
+SwiftPM directory with mode 0777. The corrected guard accepts only that empty tooling directory.
+At `6e0522f`, rerunning `sh apps/macos/build.sh --install` in the same disposable home exited 0,
+validated the installed app and left one receipt (`kill-build.log`, `compiled-recovery.log`).
+Unrecognized material from a build without ownership records needs inspection. Never discard an unverified path.
 
-Verified with evidence at `6de4b10` on [Windows](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718594),
-[macOS](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718533) and [CodeQL](https://github.com/KarabulutUmut/tabrilo/actions/runs/49003718530).
-See the [current PR checks](https://github.com/KarabulutUmut/tabrilo/pull/16/checks) for subsequent guard and documentation changes.
-Both native `./scripts/test-source.ps1` jobs exited 0 with fresh public clones. Each used the documented build command on
-the PR revision, repeated it, rejected a damaged dependency and unknown output, then ran `git pull --ff-only` and rebuilt.
+## Native CI
 
-- Windows Server 2025 x64 launched `artifacts/local/windows-x64/Tabrilo.exe` on a disposable desktop.
-  Home produced a decoded JPEG from HEIC and two-page PDFs from DOCX and PPTX, preserving input hashes and page-two links.
-  A locked executable prevented replacement. The separate native tests covered high contrast, fallback and cross-volume cancellation.
-- Apple Silicon macOS 15.8.3, Xcode 16.4 and Git 2.56.1 ran `sh apps/macos/build.sh`.
-  Initial and repeat builds measured 1,176,817,616 checkout bytes, including 820,602,571 output bytes.
-  `open artifacts/development.noindex/core/Tabrilo.app` launched the correct process and blocked a live replacement.
-  The app's `--self-check` and `--office-check` verified image conversion, two-page PDF, PNG and JPG exports and intact sources.
-  Temporary media and Office results stayed in the runner's `media` and `office-results` directories.
+See the [Mac workflow](https://github.com/KarabulutUmut/tabrilo/actions/workflows/macos.yml)
+and [Windows workflow](https://github.com/KarabulutUmut/tabrilo/actions/workflows/windows.yml) for results by revision.
+The hosted `./scripts/test-source.ps1` jobs use clean GitHub clones. A disposable upstream lets a PR fast-forward
+from its head to GitHub's distinct integration commit when the trees match. No remote commits are created by the tests.
+The jobs exercise initial and repeat builds, refuse changed outputs and damaged dependencies, and test the resulting apps.
+The Mac job also checks checkout isolation and cleanup, launches the installed path, tests live replacement refusal
+and runs `--self-check` and `--office-check`. The Windows job exercises an executable lock and native Home conversions.
+Their temporary outputs stay on the runners. See each PR's checks for final exit statuses and logs.
 
-`./scripts/check-docs.ps1 -SelfTest` and `./scripts/check-manifests.ps1` passed locally and in native CI.
-The source tests compare the PR tip with GitHub's integration commit and fast-forward between them when their trees match.
-The disposable checkout uses a local upstream for this step. No test creates remote commits, tags, or downloadable apps.
-The standard processing suite and the tests of the source-built executables are separate. No signed release is claimed.
+## Windows drag switching
+
+Local branch `codex/windows-drag-alttab` starts at `c4b720d`. Evidence is ignored under
+`artifacts/verification/drag-alttab/`. See `commands.json` and `environment-before.json` for commands and environment.
+On Windows 10 Home 19045.6466 x64, PowerShell 7.6.9 and SDK 10.0.405, the Release suite passed 22/22
+with bundled Office. A regression test reproduced the simulated AltGr Control opening Tools before the correction.
+See `altgr-before.log`, `release.log` and `decode.log`. Both original WebPs are unchanged. Offline Edge previews
+at 1280, 390 and 320 px show them together before Quick start (`readme.json` and `readme-*.png`).
+
+Verified with evidence from owner-operated Explorer and Desktop drags, separate from automated keyboard checks.
+The prior daily build blocked a drop. With Tabrilo quit, Explorer moved the baseline PNG. The isolated candidate
+matched that move with Home open and closed, slow repeated Tab, Alt then Shift+Tab, German AltGr and a Desktop drag.
+Each file arrived once with its original SHA-256 and no extra output. See `native.json` and `verified-moves.json`.
+The owner also reported success with both release orders, a fresh Alt tap after switching, Ctrl and mouse-up first.
+After acquisition, outside, center, gap and Escape cancellations left the receiver empty. Returning to JPG on
+sample 11 produced one adjacent JPEG. All 20 disposable source hashes were accounted for (`wheel-files.json`).
+The WPF suite separately exercised 24 keyboard wheels across two displays (`artifacts/tests/20261218-011818-8988`).
+A second receiving app was not independently verified. Keep the historical 0.2.8 campaign deferred.
+
+## Prior Windows verification
+
+Windows 10 Home 22H2 x64 build 19045.6466, PowerShell 7.6.9 and SDK 10.0.405 passed clean source builds.
+Historical evidence under ignored `artifacts/source-check/` covers repeat and fast-forward builds, refusal of a
+damaged cache or busy file, native processing tests (21/21) and independent verification of Office exports.
+[PR #18](https://github.com/KarabulutUmut/tabrilo/pull/18) links the current source-install checks and their results.
 
 ## Preserved desktop references
 
 The owner approved both native glass treatments. Windows 0.2.0 is the functional baseline.
-The corrected installed Windows 0.2.8 is build `20261210-212010-4b8c3c2a` from `d2c3f8e`. Recovery is 0.2.7.
+Windows 0.2.8 build `20261210-212010-4b8c3c2a` from `d2c3f8e` and its 0.2.7 recovery build are historical.
+Both installer-based copies were removed during the migration to the source-built Windows app.
 Historical private evidence under `artifacts/verification/owner-review` and `artifacts/verification/final-windows` includes
 native contrast captures, installed checks, retention, update and profile preservation evidence. Keep it off GitHub.
 Physical Windows Explorer/Desktop checks on 0.2.8 remain owner-deferred, **0/20**. Historical 0.2.4 passed 20/20.
 Hosted keyboard tests and prior cancellation checks cannot substitute for that matrix. No repeat acceptance was requested.
 
-The accepted Mac installation is 0.2.3 build 1796149906 from `4e59c19` in `~/Applications/Tabrilo.app`.
-The retained 0.2.2 external-renderer recovery archive is from `3fcf7a2`. Preserve both archives and the prior engine.
+The historical Mac desktop reference is 0.2.3 build 1796149906 from `4e59c19`.
 Historical evidence under `artifacts/verification/macos/bundled/sealed` covers the M3 MacBook on macOS 26.6.2,
 independent page decoding, installed migration and recovery, Finder ownership, cancellation and permission readback.
 Existing desktop evidence applies to those installations. The new CI runs do not establish physical Finder or Explorer behavior,
 privacy grants after a rebuild, mixed-scale displays, external clipboard replacement or VoiceOver.
 
-## Next actions
+## Maintenance
 
-1. Review the source-only change without merging or closing the other PRs.
-2. Keep dependency updates separate. Review each new pin, license and lockfile, then repeat native source verification.
+Keep dependency changes separate. Review each new pin, license and lockfile, then repeat native source verification.
+Preserve the accepted desktop behavior and keep physical interaction evidence separate from hosted checks.

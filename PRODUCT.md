@@ -8,14 +8,16 @@ Identity: Tabrilo. Tagline: **Your files. Ready to share.**
 An independent, local desktop toolkit for images, PDFs, and safe archive extraction.
 Native Windows and macOS applications should have equivalent commands, outcomes, layouts, and configurable shortcuts.
 Owner-accepted Windows 0.2.0 is the functional baseline. Preserve the accepted Mac Finder behavior.
-The owner accepted both native appearances, including the corrected installed Windows 0.2.8. Preserve them.
+Preserve both approved native appearances, including the readability corrections from the historical Windows 0.2.8 build.
 The Mac review includes the glass wheel and an opaque accessibility treatment with identical targets.
 Each platform presents one Tabrilo app with offline Word and PowerPoint conversion available on first use.
 The public GitHub repository is the distribution channel. Clone with Git and build locally on Windows x64 or Apple Silicon.
 Setup needs network access for pinned dependencies. File processing works offline after the build.
 Updating is an explicit fast-forward pull followed by the same build command after quitting the app.
 No background pulls, automatic execution of downloaded updates, hosted feeds, account or paid signing identity.
-A rebuild replaces only this checkout's verified output. Never launch, install, migrate profiles or grant permissions during a build.
+Windows rebuilds this checkout's verified output. On Mac, explicit installation maintains one app in the user's
+Applications folder across checkouts. A development build stays inside its clone. Preserve unrelated copies.
+Never launch Home, register startup, migrate profiles or grant permissions during a build or install.
 
 ## Exclusions
 
@@ -119,6 +121,8 @@ Use bounded background rendering/scanning and cancellation. Never upload files t
 Home, Recent results, Settings, and focused contextual editors; no dashboard clutter.
 Accept file picker, normal drag/drop, and explicit clipboard file/image paste. Preserve ordinary text-field paste.
 Drag real files, then tap Shift for conversion formats, Control for contextual tools, or Alt/Option for six file actions.
+On Windows, Shift and Control respond on press. Alt must be tapped alone and released while still dragging.
+Alt+Tab (including repeated and reverse switching) and AltGr leave ordinary drags with Windows.
 Tap another key to switch in place. Releasing a modifier keeps the wheel open. The wheel stays at its invocation point.
 Release on an enabled slice to commit once. Escape or releasing the primary button elsewhere cancels that drag.
 Moving out while held permits returning. Copy-like drops must never request a destructive native move.
@@ -160,7 +164,9 @@ All advertised operations must produce real independently readable files; no pla
 Input hashes, export validity, redaction properties, archive containment, QR behavior, and PDF preservation require evidence.
 The wheel must work with real Explorer/Finder drags on the claimed platform, not solely inside the app window.
 Test clean native builds, launch paths, repeat and failed builds, bounded output and fast-forward updates.
-Require a real image conversion and multi-page DOCX and PPTX exports with the checkout's bundled renderer.
+Require a real image conversion and multi-page DOCX and PPTX exports with the resulting app's bundled renderer.
+Test Mac adoption, running and concurrent refusals, recovery across the exchange and cleanup of verified outputs.
+Repeated interruptions must not accumulate work. Resume only proven operations and identify ambiguous material for inspection.
 Reject a busy or unfamiliar destination. Preserve the previous working app on failure.
 Retain existing isolated installer and signed-update safeguards for compatibility testing.
 Distinguish native processing evidence from desktop acceptance. Mac compilation alone cannot establish Finder usability.

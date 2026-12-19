@@ -4,13 +4,14 @@
   "minimumOS": "15.0",
   "assets": {
     "sparkle": {
-      "version": "2.10.1",
-      "url": "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz",
-      "sha256": "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27",
+      "version": "2.11.0",
+      "url": "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz",
+      "sha256": "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e",
       "license": "MIT and bundled terms in Sparkle LICENSE",
-      "sourceCommit": "ab7d71291238df6e0492143b120c9b696a35f603",
-      "sourceURL": "https://codeload.github.com/sparkle-project/Sparkle/tar.gz/ab7d71291238df6e0492143b120c9b696a35f603",
-      "sourceSHA256": "d7e5599d56ddb917cddbb4a719fb534ad5d2d7e80a653446d0eea6a38920b302",
+      "licenseSHA256": "389a4e4e9a32f059775b13a06e25a591445ba229d2838d26dd3e7c0c45127cfe",
+      "sourceCommit": "bef2743ccad93e1c04e70c44cd80252d90d2637f",
+      "sourceURL": "https://codeload.github.com/sparkle-project/Sparkle/tar.gz/bef2743ccad93e1c04e70c44cd80252d90d2637f",
+      "sourceSHA256": "f1a653b778eca5907f36b353e7cc9c9eac48692d344b055b5ab5e9a4dcf71725",
       "purpose": "Signed appcast and installed update verification"
     },
     "office": {

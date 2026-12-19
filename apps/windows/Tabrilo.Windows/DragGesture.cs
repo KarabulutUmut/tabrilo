@@ -19,7 +19,7 @@ internal sealed class DragGesture : IDisposable
     private readonly Func<string[]> bindings;
     private readonly Action<NativePoint, WheelMode> select;
     private readonly Action<bool, NativePoint> finish;
-    private readonly bool[] held = new bool[3];
+    private readonly DragModeKeys keys = new(Down);
     private readonly DispatcherTimer watchdog = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private NativePoint origin;
     private bool invoked, cancelled;
@@ -55,7 +55,7 @@ internal sealed class DragGesture : IDisposable
                 if (name.ToString() is "CabinetWClass" or "ExploreWClass" or "Progman" or "WorkerW")
                 {
                     origin = point;
-                    for (var i = 0; i < held.Length; i++) held[i] = Down(0x10 + i);
+                    keys.Begin();
                     keyHandle = SetWindowsHookEx(13, keyboard, GetModuleHandle(null), 0);
                     watchdog.Start();
                 }
@@ -67,22 +67,26 @@ internal sealed class DragGesture : IDisposable
 
     private IntPtr Key(int code, IntPtr message, IntPtr data)
     {
-        if (code >= 0 && !cancelled && GetCursorPos(out var point))
+        if (code >= 0 && !cancelled)
         {
             var key = Marshal.ReadInt32(data);
             var down = message.ToInt32() is 0x100 or 0x104;
+            var located = GetCursorPos(out var point);
             if (key == 0x1b && down)
             {
                 cancelled = true;
                 if (invoked) finish(true, point);
             }
-            var index = key switch { 0xa0 or 0xa1 => 0, 0xa2 or 0xa3 => 1, 0xa4 or 0xa5 => 2, _ => -1 };
-            if (index >= 0)
+            else
             {
-                var fresh = down && !held[index];
-                held[index] = down || Down(key ^ 1);
-                if (fresh && (invoked || Math.Abs(point.X - origin.X) >= GetSystemMetrics(68) ||
-                    Math.Abs(point.Y - origin.Y) >= GetSystemMetrics(69)))
+                // Observe every key even when the pointer is unavailable. Never
+                // propose an OLE target until a single-key gesture is confirmed.
+                var eligible = located && down && key is >= 0xa0 and <= 0xa5 &&
+                    (invoked || Math.Abs(point.X - origin.X) >= GetSystemMetrics(68) ||
+                     Math.Abs(point.Y - origin.Y) >= GetSystemMetrics(69));
+                var scanCode = Marshal.ReadInt32(data, sizeof(int)); // KBDLLHOOKSTRUCT.scanCode
+                var index = keys.Observe(key, down, eligible, scanCode);
+                if (index >= 0 && located && Down(Swapped ? 2 : 1))
                 {
                     var mode = Array.IndexOf(bindings(), WheelCatalog.Shared.Bindings[index]);
                     if (mode >= 0)

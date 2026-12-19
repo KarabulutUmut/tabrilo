@@ -1,6 +1,6 @@
 # Tabrilo UI system
 
-The owner accepted the installed Windows 0.2.8 readability build and native Mac glass appearance.
+The historical Windows 0.2.8 readability build and native Mac glass remain the approved visual references for source builds.
 Preserve caption surfaces, highlights, type, blur, wheel geometry, speed and gestures. STATUS.md separates appearance from functional checks.
 Product name: **Tabrilo**. Tagline: **Your files. Ready to share.**
 
@@ -90,7 +90,8 @@ The top slice is index zero. Angles increase clockwise. Match the visible sector
 Convert shows the supported formats directly. Tools reflects the full selection and Actions keeps six fixed positions.
 The center and gaps are neutral. Once acquired, release outside a slice cancels even over a valid folder.
 An outside release leaves the source in place and the receiving folder untouched.
-Returning while still holding the button is valid. Modifier release changes nothing. Escape latches cancellation.
+Returning while still holding the button is valid. Releasing a modifier never commits a drop. Escape latches cancellation.
+During a Windows drag, recognize a solo Alt tap on release so Alt+Tab can switch windows without opening the wheel.
 Keyboard mode exposes labeled actions, mode switching, focus navigation and Enter.
 Keep progress and completion on the invocation monitor, including negative desktop coordinates. Jobs opens on request.
 For Move, offer Cancel for files. For a folder, distinguish Stop queued items from Cancel in the active Windows transfer dialog.
