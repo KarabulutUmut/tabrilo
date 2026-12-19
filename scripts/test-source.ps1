@@ -33,7 +33,8 @@ if ($IsWindows) {
     $target = "$parent/Tabrilo.app"
     $state = "$parent/.tabrilo-install.noindex"
     $binary = "$target/Contents/MacOS/Tabrilo"
-    $cache = "$PWD/.tools/macos/sparkle-2.10.1.tar.xz"
+    $sparkle = (Get-Content -Raw shared/macos-dependencies.json | ConvertFrom-Json).assets.sparkle
+    $cache = "$PWD/.tools/macos/sparkle-$($sparkle.version).tar.xz"
     sw_vers
     uname -m
 }
@@ -98,6 +99,19 @@ function Test-LocalBuild([string] $Phase) {
         $source = plutil -extract TabriloSourceRevision raw -o - "$target/Contents/Info.plist"
         if ($source -ne $revision) { throw 'Unexpected Mac build identity.' }
         codesign --verify --strict --deep $target
+        $framework = "$target/Contents/Frameworks/Sparkle.framework/Versions/B/Resources/Info.plist"
+        $installed = plutil -extract CFBundleShortVersionString raw -o - $framework
+        $license = Get-FileHash -LiteralPath "$target/Contents/Resources/licenses/Sparkle-LICENSE.txt"
+        if ($installed -cne $sparkle.version -or $license.Hash -ne $sparkle.licenseSHA256) {
+            throw "Unexpected Sparkle version or license."
+        }
+        $info = plutil -convert json -o - "$target/Contents/Info.plist" | ConvertFrom-Json -AsHashtable
+        if ($info.Contains("SUFeedURL") -or $info.Contains("SUPublicEDKey") -or
+            $info.SUEnableAutomaticChecks -ne $false -or $info.SUAutomaticallyUpdate -ne $false -or
+            $info.SUAllowsAutomaticUpdates -ne $false -or $info.SUAllowsPackageUpdates -ne $false) {
+            throw "Source builds must keep automatic updates, feeds and package updates disabled."
+        }
+        Write-Host "Verified Sparkle $installed, license and manual update policy."
     }
     Assert-SourceNotices
     Assert-OneOutput

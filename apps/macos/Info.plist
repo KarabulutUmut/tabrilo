@@ -15,6 +15,7 @@
   <key>SUScheduledCheckInterval</key><integer>86400</integer>
   <key>SUAutomaticallyUpdate</key><false/>
   <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUAllowsPackageUpdates</key><false/>
   <key>SUEnableSystemProfiling</key><false/>
   <key>SUShowReleaseNotes</key><false/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>
