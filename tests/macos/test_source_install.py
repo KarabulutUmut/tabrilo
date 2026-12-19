@@ -364,6 +364,24 @@ class SourceInstall(unittest.TestCase):
         note.unlink()
         self.intact()
 
+    def test_legacy_framework_requires_matching_proof(self):
+        framework = install.APP / "Contents/Frameworks/Sparkle.framework"
+        framework.mkdir(parents=True)
+        helper = framework / "Sparkle"
+        helper.write_bytes(b"old")
+        with self.assertRaisesRegex(ValueError, "embedded frameworks"):
+            build.check_new_output(install.APP)
+        install.write(install.identify(install.APP))
+        helper.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            install.main()
+        self.compile.assert_not_called()
+        self.assertEqual(helper.read_bytes(), b"changed")
+        helper.write_bytes(b"old")
+        install.main()
+        self.intact(NEW)
+        self.assertFalse(framework.exists())
+
     def test_failed_build(self):
         self.compile.side_effect = OSError("no space")
         with self.assertRaisesRegex(OSError, "no space"):

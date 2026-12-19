@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from promote_review import ROOT, bundle_info, check_bundle, digest, owned, require
+from source_bundle import ROOT, bundle_info, check_bundle, digest, owned, require
 
 OUTPUT = ROOT / "artifacts/development.noindex"
 TARGET = OUTPUT / "core"
@@ -59,9 +59,7 @@ def validate(folder, revision=None):
     app = owned(folder / "Tabrilo.app")
     info = bundle_info(app)
     require(not any(k in info for k in ("SUFeedURL", "SUPublicEDKey")), "Unexpected update configuration")
-    check_bundle(app, dict(edition="core", renderer="bundled", rendererBundle="LibreOffice.bundle",
-                           version=info["CFBundleShortVersionString"], build=info["CFBundleVersion"],
-                           source=revision or info["TabriloSourceRevision"]))
+    check_bundle(app, revision or info["TabriloSourceRevision"])
     return inventory(app)
 
 
@@ -101,6 +99,19 @@ def source_revision():
     return revision
 
 
+def check_new_output(app):
+    # Only new compiler products must be free of updater code. Interrupted and
+    # installed older builds still need full validation against their receipts.
+    contents = app / "Contents"
+    require(not any(k.startswith("SU") for k in bundle_info(app)), "Unexpected updater key")
+    require(not os.path.lexists(contents / "Frameworks"), "Unexpected embedded frameworks")
+    for folder in ("Helpers", "MacOS", "Resources/licenses"):
+        for path in (contents / folder).iterdir():
+            require("sparkle" not in path.name.lower() and path.name != "Updater.app", "Unexpected updater component")
+    linked = subprocess.check_output(["/usr/bin/otool", "-L", contents / "MacOS/Tabrilo"])
+    require(not any(b"sparkle" in line.lower() for line in linked.splitlines()[1:]), "Unexpected updater linkage")
+
+
 def compile_app(stage):
     command = ["sh", "apps/macos/build.sh", "core", stage]
     locks = ()
@@ -111,8 +122,8 @@ def compile_app(stage):
         locks = (compiler_lock(stage),)
         command.append("--staged")
     try:
-        subprocess.run(command, check=True, pass_fds=locks,
-                       env=dict(os.environ, TABRILO_PACKAGE_CHANNEL="review", TABRILO_COORDINATED="0"))
+        subprocess.run(command, check=True, pass_fds=locks)
+        check_new_output(stage / "Tabrilo.app")
     finally:
         for fd in locks:
             os.close(fd)

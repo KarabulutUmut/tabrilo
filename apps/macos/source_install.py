@@ -10,7 +10,7 @@ import sys
 
 import install_work as work
 import local_build as build
-from promote_review import bundle_info, digest, installation_lock, owned, require
+from source_bundle import bundle_info, digest, installation_lock, owned, require
 
 HOME = Path.home()
 APPS = HOME / "Applications"

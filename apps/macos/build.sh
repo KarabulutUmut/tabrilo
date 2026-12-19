@@ -27,11 +27,7 @@ bundle="$work/Tabrilo.app"
 if [ "${3:-}" = --staged ]; then bundle="$scratch/Tabrilo.app"; fi
 contents="$bundle/Contents"
 worker="$contents/Helpers/OfficeWorker.app"
-mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/licenses" "$worker/Contents/MacOS"
-sh apps/macos/restore-runtime.sh sparkle "$work/sparkle"
-ditto "$work/sparkle/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
-sh apps/macos/build-downloader.sh "$contents/Frameworks/Sparkle.framework" "$work"
-cp "$work/sparkle/LICENSE" "$contents/Resources/licenses/Sparkle-LICENSE.txt"
+mkdir -p "$contents/MacOS" "$contents/Resources/licenses" "$worker/Contents/MacOS"
 sh apps/macos/restore-archive.sh
 sh apps/macos/install-media-tools.sh "$bundle"
 iconset="$work/Tabrilo.iconset"
@@ -50,31 +46,15 @@ cp shared/macos-dependencies.json shared/contracts/wheel.json shared/contracts/c
 cp apps/macos/Info.plist "$contents/Info.plist"
 revision=$(git rev-parse HEAD)
 if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then revision="$revision-dirty"; fi
-# Commit timestamp is stable in shallow checkouts and fits Sparkle integer ordering.
+# Commit timestamp is stable in shallow checkouts.
 build=$(git log -1 --format=%ct)
 id="com.karabulutumut.tabrilo.$edition"
 p="$contents/Info.plist"
 plutil -insert CFBundleVersion -string "$build" "$p"
 plutil -insert CFBundleIdentifier -string "$id" "$p"
 plutil -insert TabriloSourceRevision -string "$revision" "$p"
-channel=${TABRILO_PACKAGE_CHANNEL:-review}
-case "$channel" in review|stable) ;; *) echo "Unsupported package channel" >&2; exit 2;; esac
-if [ "${TABRILO_COORDINATED:-0}" = 1 ] || [ "$channel" = stable ]; then
-    version=$(plutil -extract version raw -o - shared/contracts/release.json)
-    printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-    plutil -replace CFBundleShortVersionString -string "$version" "$p"
-fi
-if [ "$channel" = stable ]; then
-    [ "$revision" = "${TABRILO_APPROVED_RELEASE_COMMIT:-}" ] && [ -z "$(git status --porcelain)" ] || exit 2
-    key=$(jq -er '.publicKey | select(type == "string" and test("^[A-Za-z0-9+/]{43}=$"))' shared/contracts/macos-update.json)
-    [ "$(printf '%s' "$key" | base64 -D | wc -c | tr -d ' ')" = 32 ] || exit 2
-    [ "$(jq -er .publisherMode shared/contracts/macos-update.json)" = ad-hoc ] || { echo "No approved Mac publisher mode" >&2; exit 2; }
-    feed=$(plutil -extract macFeed raw -o - shared/contracts/release.json)
-    [ "$feed" = https://karabulutumut.github.io/tabrilo/updates/macos-arm64.xml ] || exit 2
-    plutil -insert SUFeedURL -string "$feed" "$p"
-    plutil -insert SUPublicEDKey -string "$key" "$p"
-fi
-plutil -insert TabriloChannel -string "$channel" "$p"
+# Keep the historical source identity used by receipts and Home.
+plutil -insert TabriloChannel -string review "$p"
 plutil -insert TabriloEdition -string "$edition" "$p"
 plutil -insert TabriloArchitecture -string arm64 "$p"
 w="$worker/Contents/Info.plist"
@@ -87,7 +67,7 @@ plutil -insert CFBundleVersion -string "$build" "$w"
 plutil -insert LSBackgroundOnly -bool YES "$w"
 plutil -insert LSMinimumSystemVersion -string 15.0 "$w"
 xcrun swiftc -target arm64-apple-macosx15.0 -O apps/macos/Sources/OfficeEngine.swift apps/macos/Workers/OfficeWorker.swift -o "$worker/Contents/MacOS/TabriloOfficeWorker"
-sh apps/macos/restore-runtime.sh office "$worker/Contents/Helpers"
+sh apps/macos/restore-runtime.sh "$worker/Contents/Helpers"
 # Keep upstream signed contents intact and exclude the private renderer from Open With.
 mv "$worker/Contents/Helpers/LibreOffice.app" "$worker/Contents/Helpers/LibreOffice.bundle"
 # Run the same Office CLI entry in the existing worker identity. The vendor bundle stays sealed.
@@ -107,10 +87,9 @@ cp packaging/licenses/LibreOffice-macos-sources.json packaging/licenses/LibreOff
 codesign --force --sign - --entitlements apps/macos/office-worker.entitlements "$worker"
 archive="$root/.tools/macos/libarchive"
 xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" apps/macos/Workers/ArchiveReader.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/TabriloArchiveReader"
-xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" -F "$contents/Frameworks" -framework Sparkle \
-    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+xcrun swiftc -target arm64-apple-macosx15.0 -O -I "$archive/include" \
     apps/macos/Sources/*.swift "$archive/lib/libarchive.a" -lz -liconv -o "$contents/MacOS/Tabrilo"
-# The renderer retains its upstream signature. Seal the completed review app last.
+# The renderer retains its upstream signature. Seal the completed app last.
 codesign --force --sign - "$bundle"
 codesign --verify --strict --deep "$bundle"
 [ ! -e "$dest/Tabrilo.app" ] && [ ! -L "$dest/Tabrilo.app" ] || { echo "Choose a fresh output directory." >&2; exit 2; }

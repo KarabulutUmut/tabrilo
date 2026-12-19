@@ -3,17 +3,6 @@
   "platform": "macos-arm64",
   "minimumOS": "15.0",
   "assets": {
-    "sparkle": {
-      "version": "2.11.0",
-      "url": "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz",
-      "sha256": "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e",
-      "license": "MIT and bundled terms in Sparkle LICENSE",
-      "licenseSHA256": "389a4e4e9a32f059775b13a06e25a591445ba229d2838d26dd3e7c0c45127cfe",
-      "sourceCommit": "bef2743ccad93e1c04e70c44cd80252d90d2637f",
-      "sourceURL": "https://codeload.github.com/sparkle-project/Sparkle/tar.gz/bef2743ccad93e1c04e70c44cd80252d90d2637f",
-      "sourceSHA256": "f1a653b778eca5907f36b353e7cc9c9eac48692d344b055b5ab5e9a4dcf71725",
-      "purpose": "Signed appcast and installed update verification"
-    },
     "office": {
       "version": "26.8.3.1",
       "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",

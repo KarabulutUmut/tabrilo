@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from promote_review import CORE, installation_lock, owned, require
+from source_bundle import installation_lock, owned, require
 
 EDITIONS = ("core", "office")
 SUPPORT = Path.home() / "Library/Application Support"
@@ -96,4 +96,4 @@ if __name__ == "__main__":
     os.umask(0o077)
     with installation_lock():
         migrate(SUPPORT, BACKUP, args.primary)
-    print(f"Saved both profiles at {BACKUP}. Select the verified engine separately.")
+    print(f"Saved both profiles at {BACKUP}.")

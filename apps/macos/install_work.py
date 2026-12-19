@@ -10,7 +10,7 @@ import shutil
 import stat
 import subprocess
 
-from promote_review import owned, require
+from source_bundle import owned, require
 
 # Small atomic extended attributes avoid a second set of temporary journal
 # files. Reserve a random name before creation and bind its inode before use.
@@ -116,6 +116,7 @@ def compiler_lock(stage):
 def check_scratch(root):
     """Only compiler intermediates, never an exchanged or completed app."""
     device = owned(root).stat().st_dev
+    # Old interrupted builds may include these helpers inside the reserved scratch tree.
     sparkle = r"Sparkle\.framework/(Versions/B/)?Updater\.app"
     worker = r"Tabrilo\.app/Contents/Helpers/OfficeWorker\.app"
     office = worker + r"/Contents/Helpers/LibreOffice\.(app|bundle)"

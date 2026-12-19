@@ -11,7 +11,6 @@ struct MacPreferences: Codable {
     var appearance = "System"
     var keepHistory = true
     var useTray = true
-    var checkUpdatesOnStartup = false
     var showWebP = false
     var jpegQuality = 88
     var modeKeys = ["Shift", "Ctrl", "Alt"]
@@ -53,7 +52,6 @@ final class MacState {
             value.appearance = ["Dark", "Light"].first { $0 == fields["appearance"] as? String } ?? "System"
             value.keepHistory = fields["keepHistory"] as? Bool ?? true
             value.useTray = fields["useTray"] as? Bool ?? true
-            value.checkUpdatesOnStartup = fields["checkUpdatesOnStartup"] as? Bool ?? false
             value.showWebP = fields["showWebP"] as? Bool ?? false
             if let quality = fields["jpegQuality"] as? Int, Self.jpegQualities.contains(quality) { value.jpegQuality = quality }
             if let keys = fields["modeKeys"] as? [String], Self.validKeys(keys) { value.modeKeys = keys }

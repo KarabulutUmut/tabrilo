@@ -12,8 +12,6 @@ final class MacSettings: NSObject {
     private let bindings: MacShortcuts
     var changed: (() -> Void)?
     var notify: ((String) -> Void)?
-    var check: (() -> Void)?
-    var hasUpdateFeed: (() -> Bool)?
     var chooseDirectory: (() -> URL?)?
     var finderStatus: FinderIntegrationState? { didSet { showFinderStatus() } }
     private var category = 0
@@ -133,9 +131,6 @@ final class MacSettings: NSObject {
         let title = login == .requiresApproval ? "Launch at login (awaiting approval)" : "Launch at login"
         section("Background", [checkbox("Keep Tabrilo running when Home closes", value.useTray, #selector(background(_:))),
                                checkbox(title, login == .enabled || login == .requiresApproval, #selector(loginItem(_:)))], in: stack)
-        section("Updates", [row([checkbox("Check at launch and daily", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
-                                CommandButton("Check now") { [weak self] in self?.check?() }]),
-                            detail(hasUpdateFeed?() == true ? "Ask before downloading and installing an update" : "Update feed unconfigured")], in: stack)
     }
 
     private func shortcuts(in stack: NSStackView) {
@@ -254,7 +249,6 @@ final class MacSettings: NSObject {
     @objc private func webp(_ sender: NSButton) { update { $0.showWebP = sender.state == .on } }
     @objc private func history(_ sender: NSButton) { update { $0.keepHistory = sender.state == .on } }
     @objc private func background(_ sender: NSButton) { update { $0.useTray = sender.state == .on } }
-    @objc private func startupCheck(_ sender: NSButton) { update { $0.checkUpdatesOnStartup = sender.state == .on } }
     @objc private func loginItem(_ sender: NSButton) {
         do {
             if sender.state == .on { try SMAppService.mainApp.register() }

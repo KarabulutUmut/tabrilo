@@ -36,7 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wheel: DragWheel?
     private var home: WorkspaceWindow?
     private var settings: MacSettings?
-    private var updates: UpdateController?
     private var status: NSStatusItem?
     private let gestureLease = FinderGestureLease()
     private var integration: FinderIntegrationState?
@@ -87,14 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.changed = { [weak self] in self?.applyPreferences(); self?.home?.refresh() }
             settings.notify = { [weak self] in self?.say($0) }
             settings.chooseDirectory = { [weak self] in self?.folder("Default export folder") }
-            settings.hasUpdateFeed = { [weak self] in self?.updates?.isConfigured == true }
-            settings.check = { [weak self] in self?.updates?.check() }
             actions.message = { [weak self] in self?.say($0) }
             jobs.progress = { [weak self] text, point in
                 self?.feedback.show(text, at: point, button: "Cancel") { self?.jobs.cancel() }
             }
             jobs.finished = { [weak self] result, point in self?.finished(result, at: point) }
-            updates = UpdateController(isBusy: { [weak self] in self?.jobs.isBusy ?? true }, report: { [weak self] in self?.say($0) })
             try installMenus(shortcuts)
             refreshFinderIntegration()
             let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
@@ -111,10 +107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let problem = state.recoveryMessage ?? shortcutProblem { say(problem) }
             if desktopCheck.count == 2 {
                 Task { await MacDesktopCheck.run(app: self, home: home, wheel: wheel, fixture: desktopCheck[0], evidence: desktopCheck[1]) }
-            } else if CommandLine.arguments.contains("--check-update"), info["TabriloChannel"] as? String == "rehearsal" {
-                updates?.check()
-            } else if info["TabriloChannel"] as? String != "rehearsal" || !CommandLine.arguments.contains("--rehearsal-scheduler") {
-                updates?.checkOnStartup(ifEnabled: state.value.checkUpdatesOnStartup)
             }
         } catch { say(error.localizedDescription) }
     }
@@ -136,7 +128,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.target = self
         }
         bindings.addItem(for: "settings", title: "Settings…", to: appMenu)
-        add("update", "Check for updates…", appMenu)
         appMenu.addItem(.separator())
         add("quit", "Quit Tabrilo", appMenu, key: "q")
         bindings.addItem(for: "open", title: "Choose files…", to: file)
@@ -182,7 +173,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyPreferences() {
         let prefs = state.value
-        updates?.setAutomaticChecks(prefs.checkUpdatesOnStartup)
         NSApp.appearance = prefs.appearance == "Dark" ? NSAppearance(named: .darkAqua) :
                            prefs.appearance == "Light" ? NSAppearance(named: .aqua) : nil
         wheel?.bindings = prefs.modeKeys
@@ -264,7 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "clear-history": try state.update { $0.recent = [] }; home?.refresh()
             case "quit": NSApp.terminate(nil)
             case "cancel": jobs.cancel()
-            case "update": updates?.check()
             case "select":
                 guard (1...200).contains(urls.count), urls.allSatisfy(\.isFileURL) else { throw FileProblem("Choose 1–200 local items.") }
                 home?.replace(urls)
@@ -405,36 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let args = CommandLine.arguments
-if args.count == 2 && args[1] == "--rehearsal-permissions",
-   Bundle.main.object(forInfoDictionaryKey: "TabriloChannel") as? String == "rehearsal" {
-    print("Accessibility=\(AXIsProcessTrusted()) InputMonitoring=\(CGPreflightListenEventAccess())")
-} else if args.count == 4 && args[1] == "--edition-lease-check" && args[2].hasPrefix("/") &&
-          ["hold", "try"].contains(args[3]) {
-    // Exercise both packaged identities against a disposable lease, without modifying TCC.
-    let directory = URL(fileURLWithPath: args[2], isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
-    let parent = directory.deletingLastPathComponent()
-    let temporaryRoots = [FileManager.default.temporaryDirectory, URL(fileURLWithPath: "/tmp", isDirectory: true)]
-        .map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
-    guard directory.lastPathComponent == "test-lease", parent.lastPathComponent.hasPrefix("tabrilo-switch."),
-          temporaryRoots.contains(parent.deletingLastPathComponent().path),
-          (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { exit(2) }
-    let lease = FinderGestureLease(directory: directory)
-    switch lease.acquire() {
-    case .otherEdition: print("occupied")
-    case .unavailable: exit(1)
-    case .owned:
-        FileHandle.standardOutput.write(Data("owned\n".utf8))
-        if args[3] == "hold" {
-            let release = directory.appendingPathComponent("finish").path
-            let deadline = ProcessInfo.processInfo.systemUptime + 20
-            while !FileManager.default.fileExists(atPath: release) && ProcessInfo.processInfo.systemUptime < deadline {
-                usleep(25_000)
-            }
-            if !FileManager.default.fileExists(atPath: release) { exit(1) }
-        }
-        lease.release()
-    }
-} else if args.count == 3 && args[1] == "--editor-check" {
+if args.count == 3 && args[1] == "--editor-check" {
     MainActor.assumeIsolated { runEditorCheck(URL(fileURLWithPath: args[2])) }
 } else if args.count == 3 && args[1] == "--self-check" {
     do {
@@ -457,14 +417,14 @@ if args.count == 2 && args[1] == "--rehearsal-permissions",
         let app = NSApplication.shared
         let check = args.count == 4 && args[1] == "--desktop-check" ? args[2...3].map { URL(fileURLWithPath: $0) } : []
         let isolated = args.count == 3 && args[1] == "--isolated-state" && args[2].hasPrefix("/") ? URL(fileURLWithPath: args[2]) : nil
-        // Hold the same kernel lock as promotion for the lifetime of an ordinary owner launch.
+        // Hold the same kernel lock as installation for the lifetime of an ordinary owner launch.
         let instance = FinderGestureLease(lockName: "installation.lock")
         if isolated == nil, check.isEmpty, Bundle.main.bundleIdentifier == "com.karabulutumut.tabrilo.core",
            instance.acquire() != .owned {
             let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.karabulutumut.tabrilo.core")
                 .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
             if let other { other.activate(options: [.activateAllWindows]) }
-            else { FileHandle.standardError.write(Data("Tabrilo installation is busy. Retry after promotion.\n".utf8)) }
+            else { FileHandle.standardError.write(Data("Tabrilo installation is busy. Retry after the build finishes.\n".utf8)) }
             exit(1)
         }
         let delegate = AppDelegate(desktopCheck: check, isolatedState: isolated)

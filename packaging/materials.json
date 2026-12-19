@@ -4,18 +4,13 @@
     "office": ["nuget", "runtime", "windows-app-sdk", "magick-native", "qpdf-runtime", "libreoffice"]
   },
   "macos-arm64": {
-    "core": ["mac-native", "mac-frameworks", "libreoffice"]
+    "core": ["mac-native", "libreoffice"]
   },
   "components": {
     "mac-native": {
       "status": "blocked",
       "inventory": "shared/macos-dependencies.json",
-      "required": "Deliver matching qpdf, WebP and libarchive sources, the libarchive patch, notices and native ZIP inventory."
-    },
-    "mac-frameworks": {
-      "status": "blocked",
-      "inventory": "shared/macos-dependencies.json",
-      "required": "Review Sparkle framework notices, patched downloader sources and build instructions. Preserve nested code signatures."
+      "required": "Deliver matching qpdf, WebP and libarchive sources, the libarchive patch, notices and build inputs."
     },
     "nuget": { "inventory": "licenses/components.json", "digests": "SHA-512 of each signed .nupkg. Compare NuGet contentHash separately with packages.lock.json.", "status": "recorded" },
     "runtime": {
