@@ -49,7 +49,7 @@ obligations before distributing this development build.
 Tabrilo macOS Apple Silicon components
 
 See shared/macos-dependencies.json for the upstream Mac payloads and hashes.
-Tabrilo includes Sparkle 2.10.1 (MIT and included third-party notices),
+Tabrilo includes Sparkle 2.11.0 (MIT and included third-party notices),
 libarchive 3.8.11 (upstream COPYING), libwebp 1.6.0 with libsharpyuv
 (BSD and accompanying PATENTS), and the qpdf 12.4.3 macOS command and library
 (Apache-2.0 and accompanying terms). The package includes their notices.

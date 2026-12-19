@@ -6,7 +6,7 @@
 Windows uses the source-built `artifacts/local/windows-x64` payload in the active checkout.
 Apple Silicon uses the source-built `~/Applications/Tabrilo.app`. A development build is optional and checkout-only.
 Keep each daily app, user profile and required receipts intact. Builds leave startup choice and privacy grants alone.
-There are no public bundles or active feeds. The accepted UI, renderer and dependency pins are unchanged.
+There are no public bundles or active feeds. Maintenance updates preserve the accepted UI and offline renderer.
 
 ## Mac installation evidence
 
