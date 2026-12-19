@@ -160,13 +160,14 @@ enum MacDesktopCheck {
                 if appearance != "System" { try capture(home.panel, evidence.appendingPathComponent("settings-" + appearance + ".png")) }
             }
             func allViews(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(allViews) }
-            if let nav = allViews(host).compactMap({ $0 as? NSSegmentedControl }).first(where: { $0.accessibilityLabel() == "Settings category" }) {
-                for (i, section) in ["general", "shortcuts", "integration"].enumerated() {
-                    nav.selectedSegment = i
-                    _ = nav.sendAction(nav.action, to: nav.target)
-                    try await Task.sleep(nanoseconds: 80_000_000)
-                    try capture(home.panel, evidence.appendingPathComponent("settings-" + section + ".png"))
-                }
+            for (i, section) in ["general", "shortcuts", "integration"].enumerated() {
+                guard let nav = allViews(host).compactMap({ $0 as? NSSegmentedControl }).first(where: {
+                    $0.accessibilityLabel() == "Settings category"
+                }) else { throw FileProblem("Missing Settings category.") }
+                nav.selectedSegment = i
+                _ = nav.sendAction(nav.action, to: nav.target)
+                try await Task.sleep(nanoseconds: 80_000_000)
+                try capture(home.panel, evidence.appendingPathComponent("settings-" + section + ".png"))
             }
             try await WheelReviewCheck.run(app: app, wheel: wheel, file: pages[0], evidence: evidence)
             app.route("action.float", urls: [file])
@@ -186,6 +187,12 @@ enum MacDesktopCheck {
             try capture(home.panel, evidence.appendingPathComponent("settings-larger-text-override.png"))
             home.panel.setFrame(previousSize, display: true)
             home.refresh()
+            let engineDeadline = Date().addingTimeInterval(60)
+            while !allViews(host).contains(where: { ($0 as? NSTextField)?.stringValue == "Included, works offline" }) {
+                guard Date() < engineDeadline else { throw FileProblem("Settings did not verify the offline engine after refreshing.") }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            print("Settings verified the offline engine after repeated redraws.")
             let previousAppearance = home.panel.appearance
             for (name, fileName) in [(NSAppearance.Name.accessibilityHighContrastAqua, "high-contrast-light"),
                                      (.accessibilityHighContrastDarkAqua, "high-contrast-dark")] {

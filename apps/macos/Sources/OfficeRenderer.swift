@@ -80,7 +80,7 @@ enum OfficeRenderer {
         if process.terminationStatus == 78 {
             // The worker checks the selected app again immediately before launching it.
             _ = try OfficeEngine.verifiedCommand(in: worker)
-            throw FileProblem("The isolated worker could not verify the included renderer. Reinstall Tabrilo from a verified package.")
+            throw FileProblem("The isolated worker could not verify the included renderer. See the README for recovery steps.")
         }
         try output.synchronize()
         guard process.terminationStatus == 0 else {

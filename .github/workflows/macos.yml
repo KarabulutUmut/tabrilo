@@ -79,12 +79,7 @@ jobs:
         timeout-minutes: 5
         run: |
           app="$PWD/artifacts/development.noindex/core/Tabrilo.app"
-          NSUnbufferedIO=YES "$app/Contents/MacOS/Tabrilo" --desktop-check "$PWD/tests/fixtures/navigation.pdf" "$RUNNER_TEMP/desktop" &
-          pid=$!
-          (sleep 75 && kill -0 "$pid" && sample "$pid" 1 10 -file "$RUNNER_TEMP/desktop.sample" && head -80 "$RUNNER_TEMP/desktop.sample") &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          wait "$pid"
+          NSUnbufferedIO=YES "$app/Contents/MacOS/Tabrilo" --desktop-check "$PWD/tests/fixtures/navigation.pdf" "$RUNNER_TEMP/desktop"
           test -s "$RUNNER_TEMP/desktop/desktop.json"
       - name: Exercise native editors with generated inputs
         if: "!cancelled() && steps.renderer.outcome == 'success'"

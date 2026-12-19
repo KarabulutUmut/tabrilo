@@ -22,6 +22,8 @@ final class MacSettings: NSObject {
     private weak var shortcutMessage: NSTextField?
     private weak var grantLabel: NSTextField?
     private weak var integrationLabel: NSTextField?
+    private weak var engineLabel: NSTextField?
+    private var checkingEngine = false
 
     init(state: MacState, bindings: MacShortcuts) { self.state = state; self.bindings = bindings }
 
@@ -181,9 +183,18 @@ final class MacSettings: NSObject {
         }
         section("Finder gestures", [grants, explanation, allow], in: stack)
         let engineStatus = detail("Checking the offline engine…")
-        Task { [weak engineStatus] in
-            let status = await Task.detached(priority: .utility) { OfficeRenderer.statusDescription }.value
-            engineStatus?.stringValue = status
+        engineLabel = engineStatus
+        // Nested code validation blocks on Security's own work. Keep it off Swift's
+        // cooperative pool and share only an in-flight check across Settings redraws.
+        if !checkingEngine {
+            checkingEngine = true
+            DispatchQueue.global(qos: .utility).async {
+                let status = OfficeRenderer.statusDescription
+                DispatchQueue.main.async {
+                    self.checkingEngine = false
+                    self.engineLabel?.stringValue = status
+                }
+            }
         }
         section("Word & PowerPoint conversion", [engineStatus], in: stack)
         let notices = CommandButton("Component notices…") {
