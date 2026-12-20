@@ -59,8 +59,8 @@
       },
       "Vortice.DirectX": {
         "type": "Transitive",
-        "resolved": "3.8.3",
-        "contentHash": "nKwSavv0w5rDF7prSefqAVPDcTyqrfZxKFMVfttiXPfm62VdA/1d+b3PhCZpW4xO7jXczXDwjQdWgD1zGsvM8w==",
+        "resolved": "3.9.0",
+        "contentHash": "SPJGnYtCowOBZ1fapulKOkon6Q6mMfut52H86rSPiqCgao9m4rL5RLrvhzh0vlcXtJHaAT78KDB615zZNkFPpQ==",
         "dependencies": {
           "SharpGen.Runtime": "2.4.2-beta",
           "SharpGen.Runtime.COM": "2.4.2-beta",
@@ -69,11 +69,11 @@
       },
       "Vortice.DXGI": {
         "type": "Transitive",
-        "resolved": "3.8.3",
-        "contentHash": "MbAUnTeQ6WD99ctAdrj5CQO2I7oaax0Kt2eVdWSUj0bYP9Ed0726+s7dIHe4+tqhpmINW/dcPt0mNtc72o+E0w==",
+        "resolved": "3.9.0",
+        "contentHash": "pbXmU1W/ta7SuKmLnGjrFCbhUSqLSZEFwpCblCWdb82b8OqVi38ndUYeyyOYT4ULdpoYx00gaxMmpo6zE0CLTA==",
         "dependencies": {
           "SharpGen.Runtime": "2.4.2-beta",
-          "Vortice.DirectX": "3.8.3"
+          "Vortice.DirectX": "3.9.0"
         }
       },
       "Vortice.Mathematics": {
@@ -100,7 +100,7 @@
           "System.IO.Hashing": "[11.0.1, 11.0.1]",
           "System.Security.Cryptography.Pkcs": "[11.0.1, 11.0.1]",
           "Tabrilo.Core": "[0.2.8, )",
-          "Vortice.Direct3D11": "[3.8.3, 3.8.3]",
+          "Vortice.Direct3D11": "[3.9.0, 3.9.0]",
           "ZXing.Net": "[0.16.11, 0.16.11]"
         }
       },
@@ -161,12 +161,12 @@
       },
       "Vortice.Direct3D11": {
         "type": "CentralTransitive",
-        "requested": "[3.8.3, 3.8.3]",
-        "resolved": "3.8.3",
-        "contentHash": "JgFUswu2mgrSwcd0KRF2AnfeE5VbMEgcicmxPD1g2yXyomPIHbnX3wldBNHPOzzD0URC1WJ/pO1ymfi3imZwvg==",
+        "requested": "[3.9.0, 3.9.0]",
+        "resolved": "3.9.0",
+        "contentHash": "Xfr+UuSR5YlB0qEwed/mnUgBpva9UFYxwCUCs2jZCuyJ2G+pBJ+TLMju+QeatC2E+BzjxxFg/NXyIl9od4k5Aw==",
         "dependencies": {
           "SharpGen.Runtime": "2.4.2-beta",
-          "Vortice.DXGI": "3.8.3"
+          "Vortice.DXGI": "3.9.0"
         }
       },
       "ZXing.Net": {

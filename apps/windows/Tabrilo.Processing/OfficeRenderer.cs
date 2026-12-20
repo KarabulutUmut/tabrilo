@@ -33,7 +33,7 @@ public sealed class OfficeRenderer
         try
         {
             if (Convert.ToHexString(SHA256.HashData(file)) != digest)
-                throw new InvalidDataException("The bundled Word & PowerPoint converter needs repair. Run Tabrilo Setup again.");
+                throw new InvalidDataException("The bundled Word & PowerPoint converter needs repair. Follow the recovery steps in the README.");
             return file;
         }
         catch { file.Dispose(); throw; }
@@ -41,7 +41,7 @@ public sealed class OfficeRenderer
 
     public async Task<string> RenderAsync(string input, Func<string, Task<string>> consume, CancellationToken token)
     {
-        if (!File.Exists(engine)) throw new NotSupportedException("The bundled converter is missing. Run Tabrilo Setup again.");
+        if (!File.Exists(engine)) throw new NotSupportedException("The bundled converter is missing. Follow the recovery steps in the README.");
         await Queue.WaitAsync(token);
         try
         {

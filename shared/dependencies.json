@@ -42,10 +42,10 @@
     },
     {
       "id": "Vortice.Direct3D11",
-      "version": "3.8.3",
+      "version": "3.9.0",
       "license": "MIT",
       "purpose": "Direct3D surfaces for Windows PDF rendering",
-      "source": "https://github.com/amerkoleci/Vortice.Windows"
+      "source": "https://github.com/amerkoleci/Vortice.Windows/tree/7ba672de8bf9cf16e72bb1fd8332c72eeac6fffb"
     },
     {
       "id": "Magick.NET-Q8-x64",
