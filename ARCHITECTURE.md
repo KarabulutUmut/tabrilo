@@ -14,7 +14,7 @@ Changes that affect product scope, trust boundaries, paid services, or the dual-
 | Persistence | Small versioned local JSON stores; no server/database/account requirement |
 | Distribution | Public Git repository, one Windows output per checkout and one Mac install per user |
 | Updates | User-initiated fast-forward pull and rebuild. No local feed or automatic installation |
-| Compatibility | Retain isolated NSIS, NetSparkle and Sparkle tests independently of the source workflow |
+| Compatibility | Validate prior source builds by receipt, inventory, identity and platform checks |
 | Original code license | Standard MIT; independent Tabrilo copyright and third-party notices |
 
 Do not add React, Electron, Tauri, Avalonia, a webview editor, or a custom Rust/C++ bridge.
@@ -33,9 +33,9 @@ shared/acceptance.json      # expected feature/format cases; not a hand-maintain
 tests/fixtures/             # small synthetic fixtures and deterministic generators
 tests/windows/              # unit/integration/adversarial/native tests
 tests/macos/                # equivalent Mac tests as implemented
-scripts/                    # doctor, build, test, run, package, documentation and release checks
-packaging/                  # installer definitions and platform packaging inputs
-.github/workflows/          # low-privilege Windows validation and C# CodeQL
+scripts/                    # build, test, run, dependency and documentation checks
+packaging/                  # component inventories, provenance, licenses and notices
+.github/workflows/          # low-privilege native checks, dependency audit and C# CodeQL
 ```
 
 Legal LICENSE, THIRD_PARTY_NOTICES.txt, upstream license files, and machine-readable configuration are separate requirements.
@@ -62,7 +62,7 @@ Generate/load platform-specific representations and validate against schemas in 
 Keep requested capabilities separate from observed support/test evidence. Missing implementations stay visible as blockers.
 Shared acceptance cases compare decoded content, page geometry, expected pixels, and safety properties, not byte-identical exports.
 Shortcuts reference semantic command IDs and scopes. Translate primary modifiers to Ctrl/Command at the platform boundary.
-Use independent platform build counters and explicitly mapped display/package versions; do not conflate GitHub's latest release with a feed.
+Keep independent platform version and build counters. The Mac build number uses the commit timestamp.
 
 ## Dependency selection
 
@@ -112,7 +112,7 @@ macOS settings/history: user-scoped Application Support/Tabrilo or native equiva
 Keep versioned JSON preferences and at most 50 recent result references; use atomic writes and validated migration defaults.
 Malformed settings must not crash startup; preserve an app-owned recovery copy and reset invalid fields safely.
 Do not persist passwords, unredacted editor snapshots, automatic clipboard captures, or telemetry identifiers.
-Uninstall preserves preferences by default unless the user explicitly requests deletion. Never remove exported user files.
+Keep profile data and exported files independent of the app. Ignore obsolete update preferences on read.
 
 ## Native integrations
 
@@ -165,21 +165,20 @@ Before deleting verified output, seal a bounded inventory by digest. A retry che
 its original path, inode, mode and bytes or link target. Retire that inventory only after the tree is gone.
 The internal core and office names preserve compatibility. Both supported builds include the offline renderer.
 
-## Dormant installer and updater safeguards
+## Compatibility and CI
 
-The following mechanisms remain for isolated tests and legacy compatibility. Neither source build has an active feed.
-Windows Setup verifies receipts and retains one verified predecessor. Uninstall preserves modified and unrelated files.
-NetSparkle Strict verifies the detached appcast. Bouncy Castle verifies the Ed25519 installer signature over a read-only mapping.
-The signed enclosure binds Windows x64, channel, edition, minimum OS, version, length and SHA-256.
-Keep bounded transfers, consent at idle, pinned origins, identity checks and kernel delete-on-close ownership.
-Recovery deletes by handle only after checking recorded file identity and SHA-256. Ambiguous files remain.
-Mac tests use isolated identities, signed loopback feeds and ephemeral trust. Keep the pinned Sparkle redirect restriction,
-signature enforcement, profile preservation and external-to-bundled migration fixtures.
+Manual source replacement is the only update path. Neither app checks a feed, downloads updates or launches installers.
+The Windows publisher writes package-identity.json before the build helper records the tree in .tabrilo-source.sha256.
+The LibreOffice MSI supplies a private administrative image. No system Office installation is needed.
+Mac source_bundle.py shares physical ownership, signing, worker identity and launch lock checks across both build modes.
+Keep the historical review channel value for identity. New compiler output excludes updater keys, frameworks and links.
+Legacy frameworks can only be retired with the verified old app. Interrupted compiler work keeps its narrow path checks.
+Preserve private receipts, backups and unknown files. Builds never clean unrelated downloads or profile data.
 Local signing on Mac uses no paid Apple identity and provides no notarization. Never disable quarantine or platform security.
 
 Use minimal job permissions, verified full-SHA action pins and no PR-accessible signing secrets.
 Never run untrusted contributor code in a privileged pull_request_target/signing job. Keep secrets out of CI artifacts.
-Review qpdf, NSIS, SDK/runtime and actionlint updates separately using their pinned origins, digests and license terms.
+Review qpdf, SDK/runtime and actionlint updates separately using their pinned origins, digests and license terms.
 
 ## Windows invocation and jobs
 
@@ -216,7 +215,7 @@ Editable PDF-to-DOCX/PPTX needs a reconstruction engine and layout acceptance.
 
 ## Validation and operations
 
-Keep unit/integration, adversarial, native-UI, and installed-update evidence distinguishable.
+Keep unit/integration, adversarial, native-UI, and source replacement evidence distinguishable.
 Use synthetic fixtures and independent inspectors. Track unavailable tests as skipped/blocked, never passed.
 Native CI builds clean clones and exercises the resulting apps. Keep Mac archive integrity tests and Windows renderer corruption tests.
 Use independent disposable runners for desktop checks. Never upload runnable packages.
@@ -227,8 +226,6 @@ Keep build artifacts, evidence captures and logs ignored or bounded in CI. READM
 - Codex repository guidance: https://developers.openai.com/codex/guides/agents-md
 - Windows/.NET: https://learn.microsoft.com/en-us/dotnet/core/install/windows
 - Archive safety: https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices
-- NetSparkle: https://github.com/NetSparkleUpdater/NetSparkle
-- Sparkle: https://sparkle-project.org/documentation/
 - qpdf: https://qpdf.readthedocs.io/en/stable/cli.html
 - GitHub workflow security: https://docs.github.com/en/actions/reference/security/secure-use
 - Apple first launch: https://support.apple.com/en-us/102445

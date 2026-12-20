@@ -2,10 +2,10 @@ import AppKit
 import ApplicationServices
 import Darwin
 
-/// A kernel-held per-user lock serializes Finder acquisition across installed editions.
+/// A kernel-held per-user lock serializes Finder acquisition across running copies.
 /// The common inode stays in place. Process exit releases the lock, including after a crash.
 final class FinderGestureLease {
-    enum Availability: Equatable { case owned, otherEdition, unavailable }
+    enum Availability: Equatable { case owned, otherCopy, unavailable }
     private let directory: URL
     private let lockName: String
     private var descriptor: Int32 = -1
@@ -34,7 +34,7 @@ final class FinderGestureLease {
         if flock(fd, LOCK_EX | LOCK_NB) < 0 {
             let code = errno
             close(fd)
-            return code == EWOULDBLOCK ? .otherEdition : .unavailable
+            return code == EWOULDBLOCK ? .otherCopy : .unavailable
         }
         descriptor = fd
         return .owned
@@ -57,7 +57,7 @@ struct FinderIntegrationState: Equatable {
         if registrationFailed { return "macOS could not start the Finder event monitor. Reopen Accessibility settings and check this copy’s grant." }
         switch lease {
         case .owned: return "Ready for Finder drags. Tap a mode key while dragging files. Escape cancels the acquired drag."
-        case .otherEdition: return "Another copy owns Finder gestures. Quit it when its jobs have finished. This copy will then take over."
+        case .otherCopy: return "Another copy owns Finder gestures. Quit it when its jobs have finished. This copy will then take over."
         default: return "Finder gestures could not start. Check write access to your Application Support folder."
         }
     }

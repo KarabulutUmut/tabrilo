@@ -20,7 +20,7 @@ enum MacShortcutCheck {
         let directory = evidence.appendingPathComponent("shortcut-state", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         let file = directory.appendingPathComponent("preferences.json")
-        let old = Data(#"{"version":2,"appearance":"Dark","wheelKey":"J","modeKeys":["Alt","Ctrl","Shift"],"exportDirectory":"/fixture-destination"}"#.utf8)
+        let old = Data(#"{"version":2,"checkUpdatesOnStartup":true,"appearance":"Dark","wheelKey":"J","modeKeys":["Alt","Ctrl","Shift"],"exportDirectory":"/fixture-destination"}"#.utf8)
         try old.write(to: file)
         let state = MacState(root: directory)
         let registry = try MacShortcuts(catalog: CommandCatalog.bundled(), overrides: state.value.shortcuts)
@@ -37,12 +37,13 @@ enum MacShortcutCheck {
         }
         try registry.assign("Primary+Shift+K", to: "wheel", state: state)
         let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-        try require(saved?["version"] as? Int == 3 && MacState(root: directory).value.shortcuts["wheel"] == "Primary+Shift+K",
+        try require(saved?["checkUpdatesOnStartup"] == nil && saved?["version"] as? Int == 3 &&
+                    MacState(root: directory).value.shortcuts["wheel"] == "Primary+Shift+K",
                     "Version-three shortcut did not persist.")
 
         let leaseFolder = directory.appendingPathComponent("gesture", isDirectory: true)
         let first = FinderGestureLease(directory: leaseFolder), other = FinderGestureLease(directory: leaseFolder)
-        try require(first.acquire() == .owned && other.acquire() == .otherEdition, "Two instances acquired the same Finder gesture.")
+        try require(first.acquire() == .owned && other.acquire() == .otherCopy, "Two instances acquired the same Finder gesture.")
         first.release()
         try require(other.acquire() == .owned, "Finder gesture did not transfer after its owner quit.")
         other.release()

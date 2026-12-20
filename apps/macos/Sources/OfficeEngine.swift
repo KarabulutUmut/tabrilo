@@ -44,20 +44,20 @@ enum OfficeEngine {
               SecRequirementCreateWithString(predicate as CFString, flags, &requirement) == errSecSuccess,
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode),
                                          requirement) == errSecSuccess else {
-            throw OfficeEngineProblem("LibreOffice did not pass The Document Foundation signature check. Reinstall Tabrilo from a verified package.")
+            throw OfficeEngineProblem("LibreOffice did not pass The Document Foundation signature check. See the README for recovery steps.")
         }
         let command = contents.appendingPathComponent("MacOS/TabriloOfficeCommand")
         guard command.path == command.resolvingSymlinksInPath().path,
               (try? command.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
               FileManager.default.isExecutableFile(atPath: command.path) else {
-            throw OfficeEngineProblem("The bundled Office command is missing. Reinstall Tabrilo from a verified package.")
+            throw OfficeEngineProblem("The bundled Office command is missing. See the README for recovery steps.")
         }
         // Verify the actual command against its enclosing worker seal before giving it the document.
         var workerCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(worker as CFURL, flags, &workerCode) == errSecSuccess, let workerCode,
               SecStaticCodeCheckValidity(workerCode, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode |
                   kSecCSCheckAllArchitectures), nil) == errSecSuccess else {
-            throw OfficeEngineProblem("The Office worker signature check failed. Reinstall Tabrilo from a verified package.")
+            throw OfficeEngineProblem("The Office worker signature check failed. See the README for recovery steps.")
         }
         for item in ["Frameworks", "Resources"] {
             let link = contents.appendingPathComponent(item)

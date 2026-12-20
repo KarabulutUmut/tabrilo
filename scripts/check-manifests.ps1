@@ -10,7 +10,7 @@ $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
     $manifests = @(Get-ChildItem shared -Filter '*.json' -File -Recurse)
-    $manifests += Get-Item global.json, tests/fixtures/source.json
+    $manifests += Get-Item global.json, tests/fixtures/source.json, packaging/materials.json
     foreach ($manifest in $manifests) {
         if (!(Test-Json -LiteralPath $manifest.FullName)) {
             throw "Invalid JSON in $($manifest.Name)."
@@ -40,6 +40,12 @@ try {
     }
 
     $dependencies = Get-Content shared/dependencies.json -Raw | ConvertFrom-Json
+    $pins = ([xml](Get-Content -Raw Directory.Packages.props)).Project.ItemGroup.PackageVersion
+    $versions = @($pins | ForEach-Object { "$($_.Include)@$($_.Version.Trim('[]'))" })
+    $listed = @($dependencies.nuget | ForEach-Object { "$($_.id)@$($_.version)" })
+    if (Compare-Object $versions $listed -CaseSensitive) {
+        throw 'Central NuGet pins and the Windows component inventory differ.'
+    }
     $sdk = (Get-Content global.json -Raw | ConvertFrom-Json).sdk
     if ($sdk.version -ne $dependencies.assets.sdk.version -or $sdk.rollForward -ne 'disable') {
         throw 'Pin the same exact SDK in global.json and shared/dependencies.json.'

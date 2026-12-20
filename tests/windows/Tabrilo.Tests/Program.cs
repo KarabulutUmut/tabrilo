@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
-using System.Net;
-using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,7 +10,6 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Chaos.NaCl;
 using PdfSharp.Drawing;
 using Tabrilo.Core;
 using Tabrilo.Processing;
@@ -36,23 +33,6 @@ if (args is ["--folder-transfer", var volumeRoot])
     return 0;
 }
 var qpdf = Path.Combine(repository, ".tools", "qpdf-12.4.3", "qpdf-12.4.3-msvc64", "bin", "qpdf.exe");
-if (args is ["--installed-layout", var renderer])
-{
-    await OfficeLayouts(renderer);
-    Console.WriteLine($"Two pages decoded per installed renderer fixture, unchanged input hashes. Evidence {evidence}");
-    return 0;
-}
-if (args is ["--cache-holder", var cacheRoot, var keyName, var phase])
-{
-    InstallerCacheTests.Hold(cacheRoot,keyName,phase=="consent");
-    return 0;
-}
-if (args is ["--update-trust"])
-{
-    await InstallerCacheTests.Run(evidence);
-    await UpdateTrust();
-    return 0;
-}
 if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
 {
     var result = await Images.ProcessAsync(heicPath, new(ImageFormat.Png), default);
@@ -65,11 +45,6 @@ if (args is ["--relinked-heic", var heicPath, var rebuiltDigest])
     return 0;
 }
 Console.WriteLine($"Evidence directory {evidence}");
-if (args is ["--manual-migration", var retained, var successor])
-{
-    await InstalledUpdate.RunAsync(retained, successor, evidence, manualMigration: true);
-    return 0;
-}
 var checks = new (string Name, Func<Task> Run)[]
 {
     ("Semantic catalog and local preferences", Contracts),
@@ -91,8 +66,6 @@ var checks = new (string Name, Func<Task> Run)[]
     ("Office passive links and blocked resources", () => OfficeLinks.CheckPackages(repository)),
     ("Wheel modes and PDF navigation", ThreeWheel),
     ("PDF conservative and lossy compression", PdfCompress),
-    ("Installer file ownership across process exit", () => InstallerCacheTests.Run(evidence)),
-    ("Ed25519 update checks and interruption", UpdateTrust)
 };
 var failures = 0;
 foreach (var (name, run) in checks)
@@ -130,16 +103,6 @@ if (Environment.GetEnvironmentVariable("TABRILO_TEST_SPLIT_PDF") is { Length: > 
     }
     catch (Exception error) { failures++; Console.WriteLine($"FAIL Owner PDF split\n{error}"); }
 }
-if (args is ["--installed", var oldInstaller, var newInstaller])
-{
-    total++;
-    try
-    {
-        await InstalledUpdate.RunAsync(Path.GetFullPath(oldInstaller), Path.GetFullPath(newInstaller), evidence);
-        Console.WriteLine("PASS Installed signed isolated upgrade");
-    }
-    catch (Exception error) { failures++; Console.WriteLine($"FAIL Installed signed isolated upgrade\n{error}"); }
-}
 Console.WriteLine($"{total - failures}/{total} passed");
 return failures == 0 ? 0 : 1;
 
@@ -149,6 +112,17 @@ Task Contracts()
         item.AppliesTo(["test.pdf", "test.png"])), "semantic command applicability");
     var folder = Folder("preferences");
     var state = new LocalState(folder);
+    var file = Path.Combine(folder, "preferences.json");
+    var legacy = """
+        {"version":2,"checkUpdatesOnStartup":true,"appearance":"Light","startAtLogin":true,
+         "favorites":["qr.read"],"shortcuts":{"open":"Ctrl+O"},"useTray":false}
+        """;
+    File.WriteAllText(file, legacy);
+    var prior = state.Read();
+    Require(prior is { Appearance: "Light", StartAtLogin: true, UseTray: false, Favorites: ["qr.read"] }
+        && prior.Shortcuts["open"] == "Ctrl+O" && File.ReadAllText(file) == legacy, "preserve old profile on read");
+    Require(!JsonSerializer.Serialize(prior, JsonSerializerOptions.Web).Contains("checkUpdatesOnStartup"),
+        "obsolete preference ignored");
     state.Write(new Preferences { Appearance = "Dark", KeepHistory = false });
     Require(state.Read() is { Appearance: "Dark", KeepHistory: false }, "preference round trip");
     File.WriteAllText(Path.Combine(folder, "preferences.json"), "{ invalid");
@@ -792,11 +766,18 @@ async Task OfficeLayouts(string engine)
             OfficeLinks.CheckExport(path, ext);
             File.Copy(path, Path.Combine(folder, ext + ".pdf"));
             using var document = await pdf.OpenForRenderingAsync(path, null, default);
-            for (var page = 1; page <= 2; page++)
+            foreach (var format in new[] { ImageFormat.Jpeg, ImageFormat.Png })
             {
-                var image = await Pdfs.RenderPageAsync(document, page, 150, page == 1 ? ImageFormat.Jpeg : ImageFormat.Png, default);
-                var output = await Images.SaveAsync(image, folder, ext + "-" + page, default);
-                Require(Decode(output).PixelWidth > 600, "independent page image decode");
+                string? previous = null;
+                for (var page = 1; page <= 2; page++)
+                {
+                    var image = await Pdfs.RenderPageAsync(document, page, 150, format, default);
+                    var output = await Images.SaveAsync(image, folder, ext + "-" + page, default);
+                    Require(Decode(output).PixelWidth > 600, "independent page image decode");
+                    var digest = Hash(output);
+                    Require(digest != previous, "distinct second page");
+                    previous = digest;
+                }
             }
             return path;
         }, default);
@@ -820,81 +801,6 @@ async Task PdfCompress()
             new FileInfo(compressed).Length < new FileInfo(expanded).Length, "compressed PDF stays structural");
     }
     Require(Hash(expanded) == original, "unchanged compressed PDF source");
-}
-
-async Task UpdateTrust()
-{
-    var folder = Folder("updates");
-    var seed = RandomNumberGenerator.GetBytes(32);
-    Ed25519.KeyPairFromSeed(out var key, out var secret, seed);
-    try
-    {
-        var bytes = "synthetic installer"u8.ToArray();
-        var signature = Convert.ToBase64String(Ed25519.Sign(bytes, secret));
-        var storage = "https://release-assets.githubusercontent.com/github-production-release-asset/1459015439/abc-123?sig=value";
-        Require(Updates.ReleaseStorage(new Uri(storage)), "canonical GitHub asset redirect");
-        foreach (var other in new[] { storage.Replace("1459015439", "8"), storage.Replace("https:", "http:"),
-            storage.Replace(".com/", ".com:8080/"), storage.Replace("/abc-", "/../abc-"), storage + "#fragment" })
-            Require(!Updates.ReleaseStorage(new Uri(other)), "unexpected storage redirect");
-        const string site = "https://updates.example.invalid";
-        var feed = Encoding.UTF8.GetBytes($"""
-            <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
-              <sparkle:channel>isolated-test</sparkle:channel><sparkle:minimumSystemVersion>10.0.19041</sparkle:minimumSystemVersion>
-              <enclosure url="{site}/setup.exe" length="{bytes.Length}" sparkle:os="windows-x64" flavor="core" sha256="{Convert.ToHexString(SHA256.HashData(bytes))}"
-                sparkle:version="0.2.0" sparkle:edSignature="{signature}" />
-            </item></channel></rss>
-            """);
-        var signed = Encoding.ASCII.GetBytes(Convert.ToBase64String(Ed25519.Sign(feed, secret)));
-        var bad = Encoding.ASCII.GetBytes(Convert.ToBase64String(new byte[64]));
-        var config = new UpdateChannel(2, "isolated-test", "windows-x64", site + "/appcast.xml", site, Convert.ToBase64String(key));
-        using var updates = new Updates(config, new Version(0, 1, 0), new Version(10, 0, 19045),
-            new Responses(new Dictionary<string, byte[]> { ["/appcast.xml"] = feed, ["/appcast.xml.signature"] = signed,
-                ["/setup.exe"] = "interrupted"u8.ToArray() }));
-        var valid = await updates.CheckAsync(default);
-        Require(valid?.Version == new Version(0, 2, 0), "signed isolated appcast");
-        await Expect<InvalidDataException>(() => updates.DownloadAsync(valid!, folder, default));
-        Require(!Directory.EnumerateFiles(Path.Combine(folder, "Updates")).Any(), "incomplete download cleanup");
-        using var wrongSigner = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
-            new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = bytes }));
-        if (Environment.GetEnvironmentVariable("TABRILO_TEST_SMALL_VOLUME") is { Length: > 0 } smallVolume)
-        {
-            try { await updates.DownloadAsync(valid!, smallVolume, default); throw new Exception("Insufficient update space accepted."); }
-            catch (IOException error) when (error.Message.StartsWith("Free disk space for the installer", StringComparison.Ordinal)) { }
-            Require(!Directory.EnumerateFileSystemEntries(Path.Combine(smallVolume, "Updates")).Any(), "low-space rejection before transfer");
-            Console.WriteLine("Verified update preflight on a small NTFS volume.");
-        }
-        var product = typeof(OfficeRenderer).Assembly.Location;
-        var otherBytes = await File.ReadAllBytesAsync(product);
-        var otherInfo = FileVersionInfo.GetVersionInfo(product);
-        var otherProduct = valid! with { Version = new Version(otherInfo.ProductMajorPart, otherInfo.ProductMinorPart, otherInfo.ProductBuildPart),
-            Length = otherBytes.Length, Sha256 = Convert.ToHexString(SHA256.HashData(otherBytes)),
-            Signature = Convert.ToBase64String(Ed25519.Sign(otherBytes, secret)) };
-        using var signedOther = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version,
-            new Responses(new Dictionary<string, byte[]> { ["/setup.exe"] = otherBytes }));
-        try { await signedOther.DownloadAsync(otherProduct, folder, default); throw new Exception("Wrong signed product accepted."); }
-        catch (InvalidDataException error) when (error.Message.Contains("identity or version differs", StringComparison.Ordinal)) { }
-        var wrongSignature = valid! with { Signature = Convert.ToBase64String(new byte[64]) };
-        try { await wrongSigner.DownloadAsync(wrongSignature, folder, default); throw new Exception("Wrong installer signature accepted."); }
-        catch (InvalidDataException error) when (error.Message.Contains("strict signature")) { }
-        Require(!Directory.EnumerateFiles(Path.Combine(folder, "Updates")).Any(), "invalid installer signature cleanup");
-        using var tampered = new Updates(config, new Version(0, 1, 0), new Version(10, 0, 19045),
-            new Responses(new Dictionary<string, byte[]> { ["/appcast.xml"] = feed, ["/appcast.xml.signature"] = bad }));
-        await Expect<InvalidDataException>(() => tampered.CheckAsync(default));
-        using var downgrade = new Updates(config, new Version(0, 2, 1), new Version(10, 0, 19045),
-            new Responses(new Dictionary<string, byte[]> { ["/appcast.xml"] = feed, ["/appcast.xml.signature"] = signed }));
-        Require(await downgrade.CheckAsync(default) is null, "refuse downgrade");
-        foreach (var (field, replacement) in new[] { ("windows-x64", "macos-arm64"), ("flavor=\"core\"", "flavor=\"office\""),
-            ("isolated-test", "stable"), ("10.0.19041", "99.0.1"), ("version=\"0.2.0\"", "version=\"0.2\""),
-            ($"length=\"{bytes.Length}\"", $"length=\"{Updates.MaximumInstaller + 1}\"") })
-        {
-            var edited = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(feed).Replace(field, replacement));
-            var proof = Encoding.ASCII.GetBytes(Convert.ToBase64String(Ed25519.Sign(edited, secret)));
-            using var invalid = new Updates(config, new Version(0, 1, 0), Environment.OSVersion.Version, new Responses(
-                new Dictionary<string, byte[]> { ["/appcast.xml"] = edited, ["/appcast.xml.signature"] = proof }));
-            await Expect<InvalidDataException>(() => invalid.CheckAsync(default));
-        }
-    }
-    finally { CryptographicOperations.ZeroMemory(seed); CryptographicOperations.ZeroMemory(secret); }
 }
 
 string Folder(string name)
@@ -1006,12 +912,4 @@ static async Task AppendPropertyRevision(string file, string qpdf)
     var revision = entry + $"xref\n{number} 1\n{original.Length + 1:D10} 00000 n \n" +
         $"trailer\n<< /Size {number + 1} /Root {root} /Info {number} 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n";
     await File.AppendAllTextAsync(file, revision, Encoding.ASCII);
-}
-
-internal sealed class Responses(Dictionary<string, byte[]> files) : HttpMessageHandler
-{
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Task.FromResult(files.TryGetValue(request.RequestUri!.AbsolutePath, out var bytes)
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
-            : new HttpResponseMessage(HttpStatusCode.NotFound));
 }

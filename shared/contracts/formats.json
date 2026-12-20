@@ -50,10 +50,6 @@
       "windowsRenderedPdfUriSchemes": ["http", "https", "mailto"],
       "remoteResources": "reject"
     },
-    "updateChannels": [
-      "windows-x64/stable/core", "windows-x64/stable/office",
-      "macos-arm64/stable/core"
-    ],
     "outputCollision": "numeric-suffix"
   }
 }

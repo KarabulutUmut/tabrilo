@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,33 +16,25 @@ namespace Tabrilo.Windows;
 
 public partial class MainWindow : Window
 {
-    private static readonly string DataRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Desktop.InstallIdentity);
-    private readonly LocalState storage = new(DataRoot);
+    private readonly string dataRoot;
+    private readonly LocalState storage;
     private readonly ViewState state;
     private readonly OperationCoordinator operations;
     private readonly Desktop desktop;
     private readonly DragGesture drag;
     private readonly List<FileStream> pasted = [];
     private Preferences preferences;
-    private CancellationTokenSource? updateRequest;
-    private bool installingUpdate;
-    private string? cacheNotice;
     private Wheel? wheel;
     private string page = "home";
     private bool quitting;
-    private readonly System.Windows.Threading.DispatcherTimer updateTimer = new();
-    private DateTimeOffset nextUpdateCheck;
-    private void CheckWhenIdle()
-    {
-        if (quitting || !Updates.Configured || !preferences.CheckUpdatesOnStartup || state.Busy ||
-            wheel != null || !IsEnabled || DateTimeOffset.UtcNow < nextUpdateCheck) return;
-        nextUpdateCheck = DateTimeOffset.UtcNow.AddDays(1);
-        _ = CheckForUpdate(automatic: true);
-    }
 
-    public MainWindow()
+    public MainWindow() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Desktop.InstallIdentity)) { }
+
+    internal MainWindow(string dataRoot)
     {
+        this.dataRoot = dataRoot;
+        storage = new(dataRoot);
         InitializeComponent();
         state = new(id => _ = Dispatch(id), CancelJob);
         DataContext = state;
@@ -56,39 +47,17 @@ public partial class MainWindow : Window
             IsShortcut, SetBusy, status => state.Status = status, RecordOutputs);
         desktop = new(this, Quit, operations.ShowResults);
         desktop.Tray(preferences.UseTray);
-        drag = new(() => quitting || installingUpdate ? [] : preferences.ModeKeys, (point, mode) =>
+        drag = new(() => quitting ? [] : preferences.ModeKeys, (point, mode) =>
         {
             if (wheel is { IsEnding: true } ending) ending.Close();
             if (wheel is { } existing) existing.Switch(mode);
             else OpenWheel([], point, mode: mode);
         }, (escaped, point) => wheel?.EndGesture(escaped, point));
         Title = App.BuildName;
-        Loaded += async (_, _) =>
+        Loaded += (_, _) =>
         {
             if (App.InputPaths.Length != 0) Add(App.InputPaths);
             else Render();
-            if (Updates.Configured)
-            {
-                try
-                {
-                    var inspect = await Task.Run(() =>
-                    {
-                        var folder = Path.Combine(DataRoot, "Updates");
-                        if (InstallerReceipt.Recover(folder) > 0) return true;
-                        if (!Directory.Exists(folder)) return false;
-                        using var pin = new Tabrilo.Processing.DirectoryPin(folder);
-                        return Directory.EnumerateFileSystemEntries(folder).Any();
-                    });
-                    if (inspect) cacheNotice = "Updates contains in-use or unrecognized files. They were left untouched.";
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                { cacheNotice = "Could not inspect the previous update download."; }
-                if (page == "settings") Render();
-                updateTimer.Interval = TimeSpan.FromMinutes(1);
-                updateTimer.Tick += (_, _) => CheckWhenIdle();
-                updateTimer.Start();
-                CheckWhenIdle();
-            }
         };
         PreviewKeyDown += OnKey;
         DragOver += OnDrag;
@@ -98,8 +67,6 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             SystemEvents.UserPreferenceChanged -= ThemeChanged;
-            updateTimer.Stop();
-            updateRequest?.Cancel();
             drag.Dispose();
             wheel?.Close();
             desktop.Dispose();
@@ -119,7 +86,6 @@ public partial class MainWindow : Window
             Hide();
             return;
         }
-        if (installingUpdate) { args.Cancel = true; return; }
         if (state.Busy)
         {
             args.Cancel = true;
@@ -131,7 +97,6 @@ public partial class MainWindow : Window
 
     private void RequestQuit()
     {
-        updateRequest?.Cancel();
         quitting = true;
         CancelJob();
         foreach (var window in Application.Current.Windows.OfType<Window>().ToArray())
@@ -140,7 +105,6 @@ public partial class MainWindow : Window
 
     private void Quit()
     {
-        if (installingUpdate) return;
         RequestQuit();
         if (!state.Busy) Close();
     }
@@ -174,9 +138,6 @@ public partial class MainWindow : Window
                     var cursor = System.Windows.Forms.Cursor.Position;
                     OpenWheel(CurrentInputs(), new DragGesture.NativePoint { X = cursor.X, Y = cursor.Y }, external: false);
                     return;
-                case "updates":
-                    await CheckForUpdate();
-                    return;
             }
 
             await RunSelected(id);
@@ -184,12 +145,11 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { state.Status = "Cancelled. Published results are kept."; }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or NotSupportedException or UnauthorizedAccessException or TimeoutException)
         { state.Status = error.Message; }
-        catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or System.Net.Http.HttpRequestException
-                                             or System.Security.Cryptography.CryptographicException)
-        { state.Status = "Windows or the update service could not complete this action."; }
+        catch (System.Runtime.InteropServices.ExternalException)
+        { state.Status = "Windows could not complete this action."; }
     }
 
-    private Task RunSelected(string id, OperationRequest? request = null) => state.Busy || installingUpdate ? Task.CompletedTask :
+    private Task RunSelected(string id, OperationRequest? request = null) => state.Busy ? Task.CompletedTask :
         operations.RunAsync(id, state.Inputs.Select(item => new OperationInput(item.Path, item.Clipboard)),
             state.Inputs.Any(item => item.Clipboard) ? InvocationOrigin.Clipboard : InvocationOrigin.Home, request);
 
@@ -214,7 +174,7 @@ public partial class MainWindow : Window
         if (bitmap is null) { state.Status = "The clipboard has no file or image."; return; }
         if ((long)bitmap.PixelWidth * bitmap.PixelHeight > 45_000_000)
             throw new ArgumentException("The pasted image exceeds the 45-megapixel limit.");
-        var folder = Path.Combine(DataRoot, "Clipboard");
+        var folder = Path.Combine(dataRoot, "Clipboard");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, $"Pasted image {Guid.NewGuid():N}.png");
         try
@@ -256,13 +216,13 @@ public partial class MainWindow : Window
 
     private void OpenWheel(string[] paths, DragGesture.NativePoint at, bool external = true, WheelMode mode = WheelMode.Convert)
     {
-        if (wheel is not null || quitting || installingUpdate) return;
+        if (wheel is not null || quitting) return;
         if (!external && paths.Length == 0) { state.Status = "Choose files before opening the wheel."; return; }
         var clipboard = external ? [] : state.Inputs.Where(item => item.Clipboard).Select(item => item.Path)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var menu = new Wheel(paths, preferences, mode, async (id, received) =>
         {
-            if (quitting || installingUpdate) return;
+            if (quitting) return;
             if (state.Busy) { operations.ShowBusy(new(at.X, at.Y)); return; }
             var origin = external ? InvocationOrigin.ExplorerWheel : InvocationOrigin.KeyboardWheel;
             try { await operations.RunAsync(id, received.Select(path => new OperationInput(path, clipboard.Contains(path))), origin,
@@ -440,11 +400,9 @@ public partial class MainWindow : Window
         panel.Children.Add(Controls.Text("The Explorer wheel works while Tabrilo is running.", 13, true));
         var tray = Controls.Checkbox(panel, "Keep Tabrilo in the notification area when the window closes", preferences.UseTray);
         var startup = Controls.Checkbox(panel, "Launch at sign-in", preferences.StartAtLogin);
-        Controls.Heading(panel, "Updates and about", 16);
-        if (cacheNotice != null) panel.Children.Add(Controls.Text(cacheNotice, 13, true));
+        Controls.Heading(panel, "About", 16);
         panel.Children.Add(Controls.Text("Last wheel material: " + Wheel.LastMaterial, 12, true));
-        panel.Children.Add(Controls.Text(App.BuildName + " · " +
-            (Updates.Configured ? App.Metadata("Channel") + " · Windows x64" : "Update channel is unconfigured."), secondary: true));
+        panel.Children.Add(Controls.Text(App.BuildName + " · Windows x64", secondary: true));
         panel.Children.Add(Controls.Text(Tabrilo.Processing.OfficeRenderer.Available
             ? "Word & PowerPoint conversion — Included, works offline" : "Word & PowerPoint converter unavailable", secondary: true));
         if (Tabrilo.Processing.OfficeRenderer.Available)
@@ -452,16 +410,6 @@ public partial class MainWindow : Window
         var notices = Path.Combine(AppContext.BaseDirectory, "licenses");
         if (Directory.Exists(notices))
             panel.Children.Add(Controls.Button("Component licenses", () => TryDesktop(() => Desktop.OpenResult(notices))));
-        var autoCheck = Controls.Checkbox(panel, "Check for updates at startup and daily", preferences.CheckUpdatesOnStartup);
-        autoCheck.IsEnabled = Updates.Configured;
-        if (Updates.Configured)
-        {
-            var message = Controls.Text("", 13, true);
-            message.SetBinding(TextBlock.TextProperty, nameof(ViewState.UpdateStatus));
-            panel.Children.Add(message);
-            panel.Children.Add(Controls.Button("Check for updates…", () => _ = Dispatch("updates")));
-            panel.Children.Add(Controls.Button("Cancel update check or download", () => updateRequest?.Cancel()));
-        }
         panel.Children.Add(Controls.Button("Save preferences", () =>
         {
             var shortcuts = new Dictionary<string, string>();
@@ -486,7 +434,6 @@ public partial class MainWindow : Window
             var desired = preferences with
             {
                 Appearance = (string)appearance.SelectedItem, ModeKeys = bindings,
-                CheckUpdatesOnStartup = autoCheck.IsChecked == true,
                 ShowWebP = optionalWebP.IsChecked == true, JpegQuality = jpgQuality, WebPQuality = webQuality,
                 KeepHistory = history.IsChecked == true, UseTray = tray.IsChecked == true, StartAtLogin = startup.IsChecked == true,
                 ExportDirectory = export, ClipboardDirectory = clip,
@@ -504,77 +451,6 @@ public partial class MainWindow : Window
         }, true));
         panel.Children.Add(Controls.Button("Quit Tabrilo", Quit));
         return panel;
-    }
-
-    private bool SafeForUpdate => !quitting && !state.Busy && !operations.Busy && wheel == null &&
-        IsEnabled && IsActive && IsVisible && WindowState != WindowState.Minimized &&
-        !Application.Current.Windows.OfType<Window>().Any(w => w != this && w.IsVisible && !operations.OwnsResults(w));
-
-    private async Task WaitForUpdateConsent(bool automatic, CancellationToken token)
-    {
-        while (true)
-        {
-            token.ThrowIfCancellationRequested();
-            if (automatic && !preferences.CheckUpdatesOnStartup) throw new OperationCanceledException();
-            if (SafeForUpdate) return;
-            await Task.Delay(250, token);
-        }
-    }
-
-    private async Task CheckForUpdate(bool automatic = false)
-    {
-        if (quitting || updateRequest != null || !Updates.Configured) return;
-        nextUpdateCheck = DateTimeOffset.UtcNow.AddDays(1);
-        using var cancellation = new CancellationTokenSource();
-        updateRequest = cancellation;
-        try
-        {
-            state.UpdateStatus = "Checking the signed Windows update channel…";
-            using var updates = Updates.Open();
-            var available = await updates.CheckAsync(cancellation.Token);
-            if (available is null) { state.UpdateStatus = "No newer compatible update found."; return; }
-            state.UpdateStatus = $"Tabrilo {available.Version} is available.";
-            await WaitForUpdateConsent(automatic, cancellation.Token);
-            if (MessageBox.Show(this, $"Download Tabrilo {available.Version}?", "Signed update",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-            { state.UpdateStatus = "Update declined."; return; }
-            state.UpdateStatus = "Downloading and verifying update…";
-            await using (var installer = await updates.DownloadAsync(available, DataRoot, cancellation.Token))
-            {
-                state.UpdateStatus = "Verified download. Waiting for Home to be idle.";
-#if ISOLATED_ACCEPTANCE
-                if (Updates.IsolatedFolder is { } fixture && File.Exists(Path.Combine(fixture,"interruption-matrix")))
-                    File.WriteAllText(Path.Combine(fixture,"verified-download"),"");
-#endif
-                await WaitForUpdateConsent(automatic, cancellation.Token);
-                if (MessageBox.Show(this, $"Install Tabrilo {available.Version} and close this window?", "Install update",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-                { state.UpdateStatus = "Update declined."; return; }
-                await WaitForUpdateConsent(automatic, cancellation.Token);
-                installingUpdate = true;
-                IsEnabled = false;
-                using var installation = await updates.StartInstallerAsync(available, installer, cancellation.Token, Updates.IsFixture);
-                state.UpdateStatus = "Finish Windows Setup to restart Tabrilo.";
-                await installation.WaitForExitAsync();
-                if (installation.ExitCode != 0) { state.UpdateStatus = "Setup did not finish. You can retry the update."; return; }
-                var next = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs",
-                    Desktop.InstallIdentity, "versions", available.Version.ToString(3), "Tabrilo.exe");
-                if (!File.Exists(next)) { state.UpdateStatus = "Setup closed before the new version was installed."; return; }
-                var restart = new System.Diagnostics.ProcessStartInfo(next) { UseShellExecute = false };
-                restart.ArgumentList.Add("--resume-update");
-                using var nextProcess = System.Diagnostics.Process.Start(restart);
-            }
-            installingUpdate = false;
-            Quit();
-        }
-        catch (OperationCanceledException)
-        { state.UpdateStatus = cancellation.IsCancellationRequested || automatic && !preferences.CheckUpdatesOnStartup
-            ? "Update cancelled." : "The update service timed out. Retry when connected."; }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or
-            System.Security.Cryptography.CryptographicException or System.Net.Http.HttpRequestException or
-            ArgumentException or System.ComponentModel.Win32Exception or TimeoutException)
-        { state.UpdateStatus = $"Update failed ({e.GetType().Name}). You can retry."; }
-        finally { installingUpdate = false; updateRequest = null; IsEnabled = true; }
     }
 
     private void RecordOutputs(string operation, IEnumerable<string> paths)

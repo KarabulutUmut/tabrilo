@@ -2,6 +2,7 @@ import CoreGraphics
 import CTabriloArchive
 import Darwin
 import Foundation
+import ImageIO
 import PDFKit
 
 enum OfficeRenderer {
@@ -79,7 +80,7 @@ enum OfficeRenderer {
         if process.terminationStatus == 78 {
             // The worker checks the selected app again immediately before launching it.
             _ = try OfficeEngine.verifiedCommand(in: worker)
-            throw FileProblem("The isolated worker could not verify the included renderer. Reinstall Tabrilo from a verified package.")
+            throw FileProblem("The isolated worker could not verify the included renderer. See the README for recovery steps.")
         }
         try output.synchronize()
         guard process.terminationStatus == 0 else {
@@ -358,7 +359,12 @@ extension OfficeRenderer {
                     throw FileProblem("Missing Office page export.")
                 }
                 let pages = try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).sorted { $0.path < $1.path }
-                guard pages.count == 2, pages.allSatisfy({ $0.pathExtension == format }),
+                guard pages.count == 2, pages.allSatisfy({ url in
+                    guard url.pathExtension == format,
+                          let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                          let page = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
+                    return page.width > 0 && page.height > 0
+                }),
                       try Data(contentsOf: pages[0]) != Data(contentsOf: pages[1]) else {
                     throw FileProblem("Office page images are missing or identical.")
                 }

@@ -1,21 +1,31 @@
 #!/bin/sh
-# Called only on package.sh's disposable extracted installation.
+# Only mutate our private copy, never the source-built app.
 set -eu
-work=$(cd "$1" && pwd -P)
-fixtures=$2
-temp_root=$(cd "${TMPDIR:-/tmp}" && pwd -P)
-[ "$(dirname "$work")" = "$temp_root" ] || exit 2
-case "$(basename "$work")" in tabrilo-install.*) ;; *) exit 2;; esac
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$root"
+source="$root/artifacts/development.noindex/core/Tabrilo.app"
+fixtures="$root/tests/fixtures"
+work=$(mktemp -d "${TMPDIR:-/tmp}/tabrilo-install.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+work=$(cd "$work" && pwd -P)
 bundle="$work/Tabrilo.app"
-[ -f "$work/file-list" ] && [ -O "$work" ] && [ ! -L "$bundle" ] || exit 2
+ditto "$source" "$bundle"
+codesign --verify --deep --strict "$bundle"
+codesign -dv --verbose=4 "$bundle" 2>"$work/signature.txt"
+grep -qx 'Signature=adhoc' "$work/signature.txt"
+grep -Eq '^CDHash=[0-9a-f]{40}$' "$work/signature.txt"
+[ "$(plutil -extract TabriloSourceRevision raw -o - "$bundle/Contents/Info.plist")" = "$(git rev-parse HEAD)" ]
+mkdir -m 700 "$work/profile"
 engine="$bundle/Contents/Helpers/OfficeWorker.app/Contents/Helpers/LibreOffice.bundle"
 binary="$bundle/Contents/MacOS/Tabrilo"
 [ "$(cd "$engine" && pwd -P)" = "$engine" ] || exit 2
 [ ! -L "$engine/Contents/Resources/NOTICE" ] || exit 2
+env CFFIXED_USER_HOME="$work/profile" PATH=/usr/bin:/bin "$binary" --self-check "$fixtures/navigation.pdf"
+env CFFIXED_USER_HOME="$work/profile" PATH=/usr/bin:/bin "$binary" --office-check "$fixtures" "$work/office-results"
 mv "$engine" "$work/authentic.app"
 reject() {
     if env -u TABRILO_CHECK_OFFICE_ENGINE CFFIXED_USER_HOME="$work/profile" PATH=/usr/bin:/bin "$binary" --office-check "$fixtures" "$work/$1" > "$work/$1.log" 2>&1; then
-        echo "Package check accepted $1 renderer" >&2; exit 1
+        echo "Source check accepted $1 renderer" >&2; exit 1
     fi
     grep -F "$2" "$work/$1.log"
     test ! -f "$work/$1/fixture.pdf"

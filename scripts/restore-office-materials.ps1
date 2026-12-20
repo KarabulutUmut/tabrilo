@@ -1,4 +1,4 @@
-<# Cache and verify the source release and its upstream build-input archive list for the Office edition. #>
+<# Cache and verify the source release and its upstream build-input archive list for bundled Office. #>
 [CmdletBinding()]
 param([switch] $External)
 . "$PSScriptRoot/common.ps1"

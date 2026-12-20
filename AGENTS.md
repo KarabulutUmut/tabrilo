@@ -72,8 +72,8 @@ Redaction must replace pixels and emit a fresh allowlisted output; overlays/blur
 Archive extraction must enforce on-disk containment and streamed resource limits, not just string checks.
 PDF metadata removal must not leave previous incremental metadata revisions in the output.
 Keep passwords and signing keys out of source, logs, process arguments, app bundles, and public CI artifacts.
-Never bypass updater verification, even when production signing credentials are absent.
-Use ephemeral test keys only in an isolated test channel. Keep legacy updater, renderer migration and edition-switch tests isolated.
+Keep both apps free of automatic updaters and binary distribution tooling.
+Test source replacement against real earlier builds in isolation. Keep receipts, validation and rollback intact.
 Do not configure production keys, feeds, notarization or signing for source builds.
 
 ## Git and release discipline
@@ -88,7 +88,7 @@ No public binary releases. Leave signing and publication gates closed and keep l
 ## Verification and reporting
 
 Inspect generated files with independent decoders/inspectors where feasible; mocks alone do not validate real exports.
-Run unit, integration, adversarial, native-interaction, packaging, and updater tests appropriate to the touched behavior.
+Run unit, integration, adversarial, native-interaction, source build and replacement tests appropriate to the touched behavior.
 Keep input-hash preservation assertions and destructive/cancellation failure tests.
 Never relabel a skipped test as passed or disable a failing gate to get green CI.
 A GUI test needs an actual interactive desktop and evidence; creating its test code is not executing it.

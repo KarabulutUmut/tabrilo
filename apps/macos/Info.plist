@@ -10,15 +10,4 @@
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>SUEnableDownloaderService</key><true/>
-  <key>SUEnableAutomaticChecks</key><false/>
-  <key>SUScheduledCheckInterval</key><integer>86400</integer>
-  <key>SUAutomaticallyUpdate</key><false/>
-  <key>SUAllowsAutomaticUpdates</key><false/>
-  <key>SUAllowsPackageUpdates</key><false/>
-  <key>SUEnableSystemProfiling</key><false/>
-  <key>SUShowReleaseNotes</key><false/>
-  <key>SUVerifyUpdateBeforeExtraction</key><true/>
-  <key>SURequireSignedFeed</key><true/>
-  <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
 </dict></plist>

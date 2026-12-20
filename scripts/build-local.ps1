@@ -1,5 +1,5 @@
 #requires -Version 7.0
-<# Build the full app in this checkout only. Never run Setup or start an interactive session. #>
+<# Build the full app in this checkout only. Never start an interactive session. #>
 [CmdletBinding()]
 param()
 . "$PSScriptRoot/common.ps1"
@@ -56,6 +56,9 @@ function Assert-Idle([string] $Path) {
 
 function Assert-LocalPayload([string] $Path, [string] $Revision) {
     Assert-PlainDirectory $Path
+    if (!(Test-Json -LiteralPath "$Path/package-identity.json" -SchemaFile "$TabriloRoot/shared/contracts/windows-package.schema.json")) {
+        throw "Invalid source identity at $Path."
+    }
     $identity = Get-Content -Raw -LiteralPath "$Path/package-identity.json" | ConvertFrom-Json
     if ($identity.channel -cne 'local' -or $identity.architecture -cne 'x64' -or $identity.flavor -cne 'office' -or
         ($Revision -and $identity.sourceCommit -cne $Revision) -or
@@ -110,7 +113,7 @@ try {
     $created = $true
     & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/restore-tools.ps1" -Office
     if ($LASTEXITCODE) { throw "Tool restore failed ($LASTEXITCODE)." }
-    & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/package.ps1" -Configuration Release -PayloadOnly -LocalStage $token
+    & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/publish-local.ps1" -LocalStage $token
     if ($LASTEXITCODE) { throw "Payload build failed ($LASTEXITCODE)." }
 
     $next = Join-Path $stage 'payload'

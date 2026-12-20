@@ -68,7 +68,7 @@ def main(read=fetch):
             status = str(error) if str(error).startswith("HTTP ") else "unavailable or invalid metadata"
         rows.append(dict(component=name, pinned=pin, upstream=version, status=status, endpoint=url))
 
-    for label, pin, repo in [("sparkle", mac["sparkle"], "sparkle-project/Sparkle"),
+    for label, pin, repo in [("actionlint", win["actionlint"], "rhysd/actionlint"),
                             ("archive", mac["archive"], "libarchive/libarchive"),
                             ("macos-qpdf", mac["qpdf"], "qpdf/qpdf"), ("windows-qpdf", win["qpdf"], "qpdf/qpdf")]:
         compare(label, pin["version"], API + repo + "/releases/latest",

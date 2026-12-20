@@ -28,6 +28,12 @@ enum WheelReviewCheck {
             background.displayIfNeeded()
             wheel.panel.displayIfNeeded()
             try await Task.sleep(nanoseconds: 230_000_000)
+            let url = evidence.appendingPathComponent("wheel-" + name + ".png")
+            if MacDesktopCheck.hosted {
+                try MacDesktopCheck.capture(fixture, evidence.appendingPathComponent("fixture-" + name + ".png"))
+                try MacDesktopCheck.capture(wheel.panel, url)
+                return
+            }
             let rect = CGRect(x: box.minX, y: screen.frame.maxY - box.maxY, width: size, height: size)
             let rows = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements],
                                                  CGWindowID(fixture.windowNumber)) as? [[String: Any]]
@@ -37,7 +43,6 @@ enum WheelReviewCheck {
                       let bounds = CGRect(dictionaryRepresentation: raw as CFDictionary) else { return false }
                 return bounds.intersects(rect)
             }) else { throw FileProblem("A different window covers the synthetic material fixture.") }
-            let url = evidence.appendingPathComponent("wheel-" + name + ".png")
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             process.arguments = ["-x", "-R\(Int(rect.minX)),\(Int(rect.minY)),\(Int(size)),\(Int(size))", url.path]
@@ -65,6 +70,7 @@ enum WheelReviewCheck {
         }
         let system = NSWorkspace.shared
         let evidenceInfo: [String: Any] = ["captures": captures, "bundle": Bundle.main.bundlePath,
+            "capture": MacDesktopCheck.hosted ? "separate AppKit views" : "composed desktop",
             "reduceTransparency": system.accessibilityDisplayShouldReduceTransparency,
             "increaseContrast": system.accessibilityDisplayShouldIncreaseContrast]
         try JSONSerialization.data(withJSONObject: evidenceInfo, options: [.prettyPrinted, .sortedKeys])

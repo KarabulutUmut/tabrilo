@@ -12,8 +12,6 @@ final class MacSettings: NSObject {
     private let bindings: MacShortcuts
     var changed: (() -> Void)?
     var notify: ((String) -> Void)?
-    var check: (() -> Void)?
-    var hasUpdateFeed: (() -> Bool)?
     var chooseDirectory: (() -> URL?)?
     var finderStatus: FinderIntegrationState? { didSet { showFinderStatus() } }
     private var category = 0
@@ -24,6 +22,8 @@ final class MacSettings: NSObject {
     private weak var shortcutMessage: NSTextField?
     private weak var grantLabel: NSTextField?
     private weak var integrationLabel: NSTextField?
+    private weak var engineLabel: NSTextField?
+    private var checkingEngine = false
 
     init(state: MacState, bindings: MacShortcuts) { self.state = state; self.bindings = bindings }
 
@@ -133,9 +133,6 @@ final class MacSettings: NSObject {
         let title = login == .requiresApproval ? "Launch at login (awaiting approval)" : "Launch at login"
         section("Background", [checkbox("Keep Tabrilo running when Home closes", value.useTray, #selector(background(_:))),
                                checkbox(title, login == .enabled || login == .requiresApproval, #selector(loginItem(_:)))], in: stack)
-        section("Updates", [row([checkbox("Check at launch and daily", value.checkUpdatesOnStartup, #selector(startupCheck(_:))),
-                                CommandButton("Check now") { [weak self] in self?.check?() }]),
-                            detail(hasUpdateFeed?() == true ? "Ask before downloading and installing an update" : "Update feed unconfigured")], in: stack)
     }
 
     private func shortcuts(in stack: NSStackView) {
@@ -186,9 +183,18 @@ final class MacSettings: NSObject {
         }
         section("Finder gestures", [grants, explanation, allow], in: stack)
         let engineStatus = detail("Checking the offline engine…")
-        Task { [weak engineStatus] in
-            let status = await Task.detached(priority: .utility) { OfficeRenderer.statusDescription }.value
-            engineStatus?.stringValue = status
+        engineLabel = engineStatus
+        // Nested code validation blocks on Security's own work. Keep it off Swift's
+        // cooperative pool and share only an in-flight check across Settings redraws.
+        if !checkingEngine {
+            checkingEngine = true
+            DispatchQueue.global(qos: .utility).async {
+                let status = OfficeRenderer.statusDescription
+                DispatchQueue.main.async {
+                    self.checkingEngine = false
+                    self.engineLabel?.stringValue = status
+                }
+            }
         }
         section("Word & PowerPoint conversion", [engineStatus], in: stack)
         let notices = CommandButton("Component notices…") {
@@ -254,7 +260,6 @@ final class MacSettings: NSObject {
     @objc private func webp(_ sender: NSButton) { update { $0.showWebP = sender.state == .on } }
     @objc private func history(_ sender: NSButton) { update { $0.keepHistory = sender.state == .on } }
     @objc private func background(_ sender: NSButton) { update { $0.useTray = sender.state == .on } }
-    @objc private func startupCheck(_ sender: NSButton) { update { $0.checkUpdatesOnStartup = sender.state == .on } }
     @objc private func loginItem(_ sender: NSButton) {
         do {
             if sender.state == .on { try SMAppService.mainApp.register() }

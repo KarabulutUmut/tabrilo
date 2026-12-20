@@ -1,4 +1,4 @@
-function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [bool] $office) {
+function Write-TabriloMaterials([string] $payload, [string] $packages, $lock) {
     $managed = [ordered]@{}
     $versions = @{}
     foreach ($framework in $lock.dependencies.Values) {
@@ -34,11 +34,9 @@ function Write-TabriloMaterials([string] $payload, [string] $packages, $lock, [b
         $codec.packagedDllSha256 -ne (Get-FileHash "$payload/Magick.Native-Q8-x64.dll").Hash) {
         throw 'Codec binary and corresponding source inventory disagree.'
     }
-    if ($office) {
-        $sources = Get-Content "$TabriloRoot/packaging/licenses/LibreOffice-sources.json" -Raw | ConvertFrom-Json
-        if (!(Select-String -LiteralPath "$payload/tools/office/program/version.ini" -SimpleMatch "buildid=$($sources.sourceCommit)")) {
-            throw 'Office build and recorded corresponding source differ.'
-        }
+    $sources = Get-Content "$TabriloRoot/packaging/licenses/LibreOffice-sources.json" -Raw | ConvertFrom-Json
+    if (!(Select-String -LiteralPath "$payload/tools/office/program/version.ini" -SimpleMatch "buildid=$($sources.sourceCommit)")) {
+        throw 'Office build and recorded corresponding source differ.'
     }
     Copy-Item -LiteralPath "$TabriloRoot/packaging/materials.json","$TabriloRoot/shared/dependencies.json" -Destination "$payload/licenses"
     [ordered]@{ version = 1; platform = 'windows-x64'; nuget = $managed; native = $native; magickDelegates = $magick } |

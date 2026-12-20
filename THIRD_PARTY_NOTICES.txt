@@ -1,8 +1,7 @@
 Tabrilo Windows x64 third-party components
 
-The generated package's licenses directory includes upstream terms selected from
-the locked NuGet packages, the qpdf release and .NET runtime notices. Only
-installer builds include NSIS and its COPYING file. For pinned tool versions
+The Windows output's licenses directory includes upstream terms selected from
+the locked NuGet packages, the qpdf release and .NET runtime notices. For pinned tool versions
 and asset SHA-256 digests see shared/dependencies.json.
 NuGet package content hashes and transitive dependencies are in packages.lock.json.
 
@@ -15,12 +14,8 @@ relinking requirements before redistribution outside local development.
 PDFsharp 6.2.4, copyright empira Software GmbH, MIT. It includes the public-domain
 BigGustave PNG reader. SharpCompress 0.50.12, copyright Adam Hathcock, MIT.
 ZXing.Net 0.16.11 and ZXing are licensed under Apache-2.0.
-NetSparkleUpdater 3.1.0, MIT, uses Chaos.NaCl. See the upstream NaCl license.
-BouncyCastle.Cryptography 2.7.0, copyright 2000-2026 The Legion of the Bouncy
-Castle Inc., MIT. Its complete license accompanies the Windows package.
 qpdf 12.4.3, copyright Jay Berkenbilt and Manfred Holger, Apache-2.0.
 The vendor's Windows distribution includes Microsoft C/C++ runtime binaries.
-NSIS 3.13 installer code uses the licenses supplied in the NSIS COPYING file.
 The published self-contained .NET Desktop 10.0.16 runtime includes Microsoft and
 third-party components. See the upstream runtime license and third-party notices.
 Microsoft lists six Windows exceptions to the general MIT license at
@@ -49,11 +44,9 @@ obligations before distributing this development build.
 Tabrilo macOS Apple Silicon components
 
 See shared/macos-dependencies.json for the upstream Mac payloads and hashes.
-Tabrilo includes Sparkle 2.11.0 (MIT and included third-party notices),
-libarchive 3.8.11 (upstream COPYING), libwebp 1.6.0 with libsharpyuv
+Tabrilo includes libarchive 3.8.11 (upstream COPYING), libwebp 1.6.0 with libsharpyuv
 (BSD and accompanying PATENTS), and the qpdf 12.4.3 macOS command and library
 (Apache-2.0 and accompanying terms). The package includes their notices.
-The Sparkle downloader is rebuilt from its pinned source with a redirect restriction.
 macOS supplies its own platform frameworks and zlib.
 Tabrilo embeds The Document Foundation's original signed Apple
 Silicon application 26.8.3.1, including its component-specific LICENSE and
