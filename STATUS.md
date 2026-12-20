@@ -7,7 +7,7 @@ Windows uses the source-built `artifacts/local/windows-x64` payload in the activ
 Apple Silicon uses the source-built `~/Applications/Tabrilo.app`. A development build is optional and checkout-only.
 Keep each daily app, user profile and required receipts intact. Builds leave startup choice and privacy grants alone.
 There is no in-app updater or binary distribution workflow. Old manual build receipts remain part of recovery.
-The draft PR records the tested revisions, commands, results, migration sizes and MacBook handoff.
+[PR #22](https://github.com/KarabulutUmut/tabrilo/pull/22) merged at `d5a3b32` with passing native checks and CodeQL.
 
 ## Earlier Mac installation evidence
 
@@ -44,8 +44,8 @@ Run renderer tamper tests on disposable copies. CI never uploads runnable apps.
 
 Verified locally on Windows 10 x64 with SDK 10.0.405 during removal. The Release suite with bundled Office
 passed 20 groups after retiring two installer-only groups. Both PNG and JPG now cover both pages.
-The desktop driver uses an isolated legacy profile. Physical Finder and permissions remain for MacBook acceptance.
-Keep main and daily installations unchanged until separate acceptance and adoption.
+The desktop driver uses an isolated legacy profile. The owner confirmed MacBook adoption at `d5a3b32`.
+The Windows graphics bindings do not require a Mac rebuild.
 
 ## Windows drag switching
 
@@ -71,7 +71,7 @@ A second receiving app was not independently verified. Keep the historical 0.2.8
 Windows 10 Home 22H2 x64 build 19045.6466, PowerShell 7.6.9 and SDK 10.0.405 passed clean source builds.
 Historical evidence under ignored `artifacts/source-check/` covers repeat and fast-forward builds, refusal of a
 damaged cache or busy file, native processing tests (21/21) and independent verification of Office exports.
-[PR #18](https://github.com/KarabulutUmut/tabrilo/pull/18) links the current source-install checks and their results.
+[PR #18](https://github.com/KarabulutUmut/tabrilo/pull/18) records those earlier source-install checks.
 
 ## Preserved desktop references
 
@@ -91,5 +91,8 @@ privacy grants after a rebuild, mixed-scale displays, external clipboard replace
 
 ## Maintenance
 
+Keep MIT-licensed PDFsharp 6.2.4. [PR #24](https://github.com/KarabulutUmut/tabrilo/pull/24) failed PDF creation,
+reading and Office tests with `PdfSharpLicenseException` on 6.5.1. Review future versions individually.
 Keep dependency changes separate. Review each new pin, license and lockfile, then repeat native source verification.
+Check Windows graphics changes against the inventory, notices and native PDF and Office exports.
 Preserve the accepted desktop behavior and keep physical interaction evidence separate from hosted checks.
