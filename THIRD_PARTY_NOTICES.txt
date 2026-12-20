@@ -28,9 +28,9 @@ https://learn.microsoft.com/legal/windows-sdk/license
 Review the separate Microsoft runtime copies in qpdf and LibreOffice under
 the applicable Visual Studio redistribution terms before distribution.
 Windows.Data.Pdf is a system component supplied by Windows.
-Vortice.Direct3D11, DirectX and DXGI 3.8.3 and Vortice.Mathematics 2.1.0
-provide managed bindings to Windows graphics APIs. SharpGen.Runtime and
-SharpGen.Runtime.COM 2.4.2-beta are the locked dependencies of those bindings.
+Vortice.Direct3D11, Vortice.DirectX and Vortice.DXGI 3.9.0, together with
+Vortice.Mathematics 2.1.0, provide managed bindings to Windows graphics APIs.
+The bindings also use SharpGen.Runtime and SharpGen.Runtime.COM 2.4.2-beta.
 The three upstream MIT license texts accompany the Windows package.
 
 The self-contained Windows App SDK Interactive Experiences 2.7.2 and Base 2.7.2
